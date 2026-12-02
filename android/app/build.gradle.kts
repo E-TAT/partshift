@@ -50,10 +50,11 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
-    // Networking to PartShift Unified Backend
+    // Networking & Secure Token Storage
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     // Location & Geofencing + CameraX + ML Kit (QR & Face Liveness)
     implementation("com.google.android.gms:play-services-location:21.3.0")

@@ -23,9 +23,9 @@ fun PartShiftApp() {
     val context = LocalContext.current
     val locationHelper = remember { LocationHelper(context) }
 
-    var isLoggedIn by remember { mutableStateOf(false) }
-    var role by remember { mutableStateOf("WORKER") }
-    var phone by remember { mutableStateOf("+919777700001") }
+    var isLoggedIn by remember { mutableStateOf(SessionStore.isLoggedIn) }
+    var role by remember { mutableStateOf(SessionStore.role) }
+    var phone by remember { mutableStateOf(SessionStore.phone.ifBlank { "+919777700001" }) }
     var otp by remember { mutableStateOf("123456") }
     var statusBanner by remember { mutableStateOf("") }
 
@@ -53,6 +53,13 @@ fun PartShiftApp() {
             }
         } catch (e: Exception) {
             statusBanner = e.message ?: "Sync error"
+            if (!SessionStore.isLoggedIn) isLoggedIn = false
+        }
+    }
+
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn) {
+            refreshData()
         }
     }
 
@@ -84,11 +91,9 @@ fun PartShiftApp() {
                         scope.launch {
                             try {
                                 val res = ApiClient.api.verifyOtp(OtpVerifyReq(phone, otp, role))
-                                SessionStore.accessToken = res.accessToken
-                                SessionStore.role = res.user.role
+                                SessionStore.save(res.accessToken, res.refreshToken, res.user.role, res.user.phone)
                                 role = res.user.role
                                 isLoggedIn = true
-                                refreshData()
                             } catch (e: Exception) {
                                 statusBanner = e.message ?: "Login failed"
                             }
@@ -108,7 +113,13 @@ fun PartShiftApp() {
                 title = { Text(if (role == "WORKER") "PartShift Worker" else "On-Site Manager") },
                 actions = {
                     IconButton(onClick = { scope.launch { refreshData() } }) { Icon(Icons.Default.Refresh, "Refresh") }
-                    IconButton(onClick = { isLoggedIn = false; SessionStore.accessToken = null }) { Icon(Icons.Default.Logout, "Logout") }
+                    IconButton(onClick = {
+                        scope.launch {
+                            runCatching { ApiClient.api.logout(mapOf("refreshToken" to (SessionStore.refreshToken ?: ""))) }
+                            SessionStore.clear()
+                            isLoggedIn = false
+                        }
+                    }) { Icon(Icons.Default.Logout, "Logout") }
                 }
             )
         },

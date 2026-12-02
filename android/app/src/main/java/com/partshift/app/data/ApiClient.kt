@@ -1,17 +1,79 @@
 package com.partshift.app.data
 
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import com.partshift.app.BuildConfig
+import okhttp3.Authenticator
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.Route
 import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Call
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.*
 
 object SessionStore {
+    private var prefs: SharedPreferences? = null
+
     var accessToken: String? = null
+    var refreshToken: String? = null
     var role: String = "WORKER"
     var phone: String = ""
+
+    val isLoggedIn: Boolean
+        get() = !accessToken.isNullOrBlank()
+
+    fun init(context: Context) {
+        if (prefs != null) return
+        val appCtx = context.applicationContext
+        val masterKey = MasterKey.Builder(appCtx)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        prefs = EncryptedSharedPreferences.create(
+            appCtx,
+            "partshift_secure_prefs",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+        accessToken = prefs?.getString("accessToken", null)
+        refreshToken = prefs?.getString("refreshToken", null)
+        role = prefs?.getString("role", "WORKER") ?: "WORKER"
+        phone = prefs?.getString("phone", "") ?: ""
+    }
+
+    fun save(access: String, refresh: String, userRole: String, userPhone: String) {
+        accessToken = access
+        refreshToken = refresh
+        role = userRole
+        phone = userPhone
+        prefs?.edit()
+            ?.putString("accessToken", access)
+            ?.putString("refreshToken", refresh)
+            ?.putString("role", userRole)
+            ?.putString("phone", userPhone)
+            ?.apply()
+    }
+
+    fun updateTokens(access: String, refresh: String) {
+        accessToken = access
+        refreshToken = refresh
+        prefs?.edit()
+            ?.putString("accessToken", access)
+            ?.putString("refreshToken", refresh)
+            ?.apply()
+    }
+
+    fun clear() {
+        accessToken = null
+        refreshToken = null
+        prefs?.edit()?.clear()?.apply()
+    }
 }
 
 data class OtpSendReq(val phone: String, val role: String)
@@ -19,6 +81,7 @@ data class OtpSendRes(val ok: Boolean, val devOtp: String?)
 data class OtpVerifyReq(val phone: String, val otp: String, val role: String)
 data class UserDto(val id: String, val phone: String, val role: String, val status: String)
 data class AuthRes(val accessToken: String, val refreshToken: String, val user: UserDto)
+data class RefreshRes(val accessToken: String, val refreshToken: String)
 
 data class VenueDto(val id: String, val name: String, val address: String, val lat: Double, val lng: Double, val geofenceRadiusM: Int)
 data class BizMiniDto(val id: String, val companyName: String, val avgRating: Double)
@@ -80,6 +143,12 @@ interface PartShiftApi {
     @POST("auth/otp/verify")
     suspend fun verifyOtp(@Body req: OtpVerifyReq): AuthRes
 
+    @POST("auth/refresh")
+    fun refreshCall(@Body body: Map<String, String>): Call<RefreshRes>
+
+    @POST("auth/logout")
+    suspend fun logout(@Body body: Map<String, String>): Map<String, Any>
+
     @GET("shifts/feed")
     suspend fun getShiftFeed(
         @Query("lat") lat: Double,
@@ -130,14 +199,50 @@ interface PartShiftApi {
 }
 
 object ApiClient {
+    private val refreshRetrofit = Retrofit.Builder()
+        .baseUrl(BuildConfig.API_BASE_URL)
+        .addConverterFactory(GsonConverterFactory.create())
+        .build()
+        .create(PartShiftApi::class.java)
+
     private val authInterceptor = Interceptor { chain ->
         val req = chain.request().newBuilder()
         SessionStore.accessToken?.let { req.addHeader("Authorization", "Bearer $it") }
         chain.proceed(req.build())
     }
 
+    private val tokenAuthenticator = Authenticator { _: Route?, response: Response ->
+        if (response.request.url.encodedPath.contains("auth/")) return@Authenticator null
+        val refresh = SessionStore.refreshToken ?: return@Authenticator null
+
+        synchronized(this) {
+            val latestAccess = SessionStore.accessToken
+            val reqAuth = response.request.header("Authorization")
+            if (latestAccess != null && reqAuth != "Bearer $latestAccess") {
+                return@synchronized response.request.newBuilder()
+                    .header("Authorization", "Bearer $latestAccess")
+                    .build()
+            }
+            val refreshRes = runCatching {
+                refreshRetrofit.refreshCall(mapOf("refreshToken" to refresh)).execute()
+            }.getOrNull()
+
+            if (refreshRes != null && refreshRes.isSuccessful && refreshRes.body() != null) {
+                val body = refreshRes.body()!!
+                SessionStore.updateTokens(body.accessToken, body.refreshToken)
+                return@synchronized response.request.newBuilder()
+                    .header("Authorization", "Bearer ${body.accessToken}")
+                    .build()
+            } else {
+                SessionStore.clear()
+                return@synchronized null
+            }
+        }
+    }
+
     private val client = OkHttpClient.Builder()
         .addInterceptor(authInterceptor)
+        .authenticator(tokenAuthenticator)
         .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC })
         .build()
 

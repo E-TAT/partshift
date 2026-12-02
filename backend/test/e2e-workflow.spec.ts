@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
+import cookieParser = require('cookie-parser');
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -22,6 +23,7 @@ describe('PartShift End-to-End Lifecycle', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
+    app.use(cookieParser());
     app.setGlobalPrefix('api/v1');
     await app.init();
     prisma = app.get(PrismaService);
@@ -29,6 +31,56 @@ describe('PartShift End-to-End Lifecycle', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('persists OTP & DB sessions, issues HttpOnly cookies, rotates refresh tokens, and invalidates on logout', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/otp/send')
+      .send({ phone: '+919777700001', role: 'WORKER' })
+      .expect(201);
+
+    const verifyRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/otp/verify')
+      .send({ phone: '+919777700001', otp: '123456', role: 'WORKER' })
+      .expect(201);
+
+    const cookies = verifyRes.headers['set-cookie'] as unknown as string[];
+    expect(cookies.some((c) => c.startsWith('ps_access=') && c.includes('HttpOnly'))).toBe(true);
+    expect(cookies.some((c) => c.startsWith('ps_refresh=') && c.includes('HttpOnly'))).toBe(true);
+
+    // Access /auth/me using ONLY HttpOnly cookies (no Authorization header)
+    const meRes = await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Cookie', cookies)
+      .expect(200);
+    expect(meRes.body.currentSessionId).toBe(verifyRes.body.sessionId);
+
+    // Refresh rotates tokens via cookie
+    const refreshRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', cookies)
+      .send({})
+      .expect(201);
+    expect(refreshRes.body.accessToken).toBeTruthy();
+
+    // Sessions list includes current session
+    const sessionsRes = await request(app.getHttpServer())
+      .get('/api/v1/auth/sessions')
+      .set('Authorization', `Bearer ${refreshRes.body.accessToken}`)
+      .expect(200);
+    expect(sessionsRes.body.some((s: any) => s.id === verifyRes.body.sessionId && s.isCurrent)).toBe(true);
+
+    // Logout deletes DB session & rejects subsequent use of the old access token
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${refreshRes.body.accessToken}`)
+      .send({})
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${refreshRes.body.accessToken}`)
+      .expect(401);
   });
 
   it('authenticates Worker, Business, and Admin via OTP', async () => {

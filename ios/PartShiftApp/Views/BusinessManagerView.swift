@@ -51,8 +51,7 @@ struct BusinessManagerView: View {
             .navigationTitle("Live Roster")
             .toolbar {
                 Button("Sign Out") {
-                    api.isAuthenticated = false
-                    api.accessToken = nil
+                    Task { await api.logout() }
                 }
             }
             .task {

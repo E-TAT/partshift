@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch, clearSession } from '@/lib/api';
+import { apiFetch, logout } from '@/lib/api';
 import { BadgeCheck, MapPin, Wallet, QrCode, LogOut } from 'lucide-react';
 
 export default function WorkerWebPortal() {
@@ -78,8 +78,8 @@ export default function WorkerWebPortal() {
           </span>
           <span>Reliability: {profile?.reliabilityScore}/100</span>
           <button
-            onClick={() => {
-              clearSession();
+            onClick={async () => {
+              await logout();
               router.push('/');
             }}
             className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg"

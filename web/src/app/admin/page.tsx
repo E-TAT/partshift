@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch, clearSession } from '@/lib/api';
+import { apiFetch, logout } from '@/lib/api';
 import { ShieldAlert, CheckCircle, XCircle, Map, Sliders, TrendingUp, LogOut } from 'lucide-react';
 
 export default function AdminConsole() {
@@ -96,8 +96,8 @@ export default function AdminConsole() {
             </button>
           ))}
           <button
-            onClick={() => {
-              clearSession();
+            onClick={async () => {
+              await logout();
               router.push('/');
             }}
             className="ml-2 p-2 text-slate-300 hover:text-white"

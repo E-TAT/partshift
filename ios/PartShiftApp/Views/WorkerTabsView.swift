@@ -171,8 +171,7 @@ struct WorkerTabsView: View {
                     }
                     Section {
                         Button("Sign Out", role: .destructive) {
-                            api.isAuthenticated = false
-                            api.accessToken = nil
+                            Task { await api.logout() }
                         }
                     }
                 }

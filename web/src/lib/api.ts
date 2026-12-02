@@ -1,30 +1,64 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 export const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:4000';
 
-export function getToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem('partshift_token');
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefreshSession(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
 }
 
-export function saveSession(accessToken: string, user: unknown) {
-  localStorage.setItem('partshift_token', accessToken);
-  localStorage.setItem('partshift_user', JSON.stringify(user));
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+  } catch {
+    // Ignore network errors during logout
+  }
 }
 
-export function clearSession() {
-  localStorage.removeItem('partshift_token');
-  localStorage.removeItem('partshift_user');
-}
-
-export async function apiFetch<T = any>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
+export async function apiFetch<T = any>(
+  path: string,
+  init: RequestInit = {},
+  retryOn401 = true,
+): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(init.headers as Record<string, string>),
   };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers,
+  });
+
+  if (res.status === 401 && retryOn401 && !path.startsWith('/auth/')) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      return apiFetch<T>(path, init, false);
+    }
+  }
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.message || `Request failed (${res.status})`);

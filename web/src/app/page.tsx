@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch, saveSession } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { ShieldCheck, Briefcase, Users, Sparkles, ArrowRight, Phone } from 'lucide-react';
 
 export default function HomePage() {
@@ -13,6 +13,16 @@ export default function HomePage() {
   const [otpSent, setOtpSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    apiFetch('/auth/me', {}, false)
+      .then((user) => {
+        if (user?.role === 'ADMIN') router.replace('/admin');
+        else if (user?.role === 'BUSINESS') router.replace('/business');
+        else if (user?.role === 'WORKER') router.replace('/worker');
+      })
+      .catch(() => undefined);
+  }, [router]);
 
   async function handleSendOtp() {
     setError('');
@@ -36,12 +46,12 @@ export default function HomePage() {
     setLoading(true);
     const targetPhone = customPhone || phone;
     const targetRole = customRole || role;
+    const targetOtp = customPhone ? '123456' : otp;
     try {
       const res = await apiFetch('/auth/otp/verify', {
         method: 'POST',
-        body: JSON.stringify({ phone: targetPhone, otp: '123456', role: targetRole }),
+        body: JSON.stringify({ phone: targetPhone, otp: targetOtp, role: targetRole }),
       });
-      saveSession(res.accessToken, res.user);
       if (res.user.role === 'ADMIN') router.push('/admin');
       else if (res.user.role === 'BUSINESS') router.push('/business');
       else router.push('/worker');

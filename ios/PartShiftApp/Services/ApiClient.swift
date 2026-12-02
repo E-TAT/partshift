@@ -1,17 +1,33 @@
 import Foundation
 
+struct RefreshResponse: Codable {
+    let accessToken: String
+    let refreshToken: String
+}
+
 final class ApiClient: ObservableObject {
     static let shared = ApiClient()
     private let baseURL = "http://localhost:4000/api/v1"
 
     @Published var accessToken: String? = nil
+    @Published var refreshToken: String? = nil
     @Published var currentRole: String = "WORKER"
     @Published var isAuthenticated: Bool = false
+
+    private init() {
+        if let savedAccess = KeychainHelper.read(forKey: "accessToken") {
+            self.accessToken = savedAccess
+            self.refreshToken = KeychainHelper.read(forKey: "refreshToken")
+            self.currentRole = KeychainHelper.read(forKey: "role") ?? "WORKER"
+            self.isAuthenticated = true
+        }
+    }
 
     private func request<T: Decodable>(
         path: String,
         method: String = "GET",
-        body: [String: Any]? = nil
+        body: [String: Any]? = nil,
+        retryOn401: Bool = true
     ) async throws -> T {
         guard let url = URL(string: "\(baseURL)\(path)") else {
             throw URLError(.badURL)
@@ -27,23 +43,81 @@ final class ApiClient: ObservableObject {
         }
 
         let (data, response) = try await URLSession.shared.data(for: req)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
-            throw NSError(domain: "PartShift", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: msg ?? "Request failed (\(http.statusCode))"])
+        if let http = response as? HTTPURLResponse {
+            if http.statusCode == 401 && retryOn401 && !path.hasPrefix("/auth/") {
+                if await refreshSession() {
+                    return try await request(path: path, method: method, body: body, retryOn401: false)
+                }
+            }
+            if !(200...299).contains(http.statusCode) {
+                let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
+                throw NSError(domain: "PartShift", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: msg ?? "Request failed (\(http.statusCode))"])
+            }
         }
         return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func refreshSession() async -> Bool {
+        guard let refresh = refreshToken else { return false }
+        do {
+            let res: RefreshResponse = try await request(
+                path: "/auth/refresh",
+                method: "POST",
+                body: ["refreshToken": refresh],
+                retryOn401: false
+            )
+            await MainActor.run {
+                self.accessToken = res.accessToken
+                self.refreshToken = res.refreshToken
+                KeychainHelper.save(res.accessToken, forKey: "accessToken")
+                KeychainHelper.save(res.refreshToken, forKey: "refreshToken")
+            }
+            return true
+        } catch {
+            await MainActor.run {
+                self.clearLocalSession()
+            }
+            return false
+        }
+    }
+
+    @MainActor
+    private func clearLocalSession() {
+        self.accessToken = nil
+        self.refreshToken = nil
+        self.isAuthenticated = false
+        KeychainHelper.clearAll()
     }
 
     func verifyOtp(phone: String, otp: String, role: String) async throws {
         let res: AuthResponse = try await request(
             path: "/auth/otp/verify",
             method: "POST",
-            body: ["phone": phone, "otp": otp, "role": role]
+            body: ["phone": phone, "otp": otp, "role": role],
+            retryOn401: false
         )
         await MainActor.run {
             self.accessToken = res.accessToken
+            self.refreshToken = res.refreshToken
             self.currentRole = res.user.role
             self.isAuthenticated = true
+            KeychainHelper.save(res.accessToken, forKey: "accessToken")
+            KeychainHelper.save(res.refreshToken, forKey: "refreshToken")
+            KeychainHelper.save(res.user.role, forKey: "role")
+            KeychainHelper.save(res.user.phone, forKey: "phone")
+        }
+    }
+
+    func logout() async {
+        let refresh = refreshToken ?? ""
+        let _: [String: Bool]? = try? await request(
+            path: "/auth/logout",
+            method: "POST",
+            body: ["refreshToken": refresh],
+            retryOn401: false
+        )
+        await MainActor.run {
+            self.clearLocalSession()
         }
     }
 

@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import * as jwt from 'jsonwebtoken';
+import { PrismaService } from '../prisma/prisma.service';
 
 export const ROLES_KEY = 'roles';
 export const Roles = (...roles: string[]) => SetMetadata(ROLES_KEY, roles);
@@ -17,6 +18,7 @@ export interface AuthUser {
   userId: string;
   phone: string;
   role: 'WORKER' | 'BUSINESS' | 'ADMIN';
+  sessionId?: string;
 }
 
 export const CurrentUser = createParamDecorator(
@@ -32,17 +34,39 @@ export const JWT_REFRESH_SECRET =
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private reflector: Reflector) {}
+  constructor(
+    private reflector: Reflector,
+    private prisma: PrismaService,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest();
     const header = req.headers['authorization'] as string | undefined;
-    if (!header || !header.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Missing Bearer token');
+    const cookieToken = req.cookies?.ps_access as string | undefined;
+
+    const token =
+      header && header.startsWith('Bearer ') ? header.slice(7).trim() : cookieToken?.trim();
+
+    if (!token) {
+      throw new UnauthorizedException('Missing authentication token');
     }
-    const token = header.slice(7).trim();
+
     try {
       const payload = jwt.verify(token, JWT_SECRET) as AuthUser;
+
+      if (payload.sessionId) {
+        const session = await this.prisma.session.findUnique({
+          where: { id: payload.sessionId },
+          include: { user: { select: { status: true } } },
+        });
+        if (!session || session.expiresAt.getTime() < Date.now()) {
+          throw new UnauthorizedException('Session expired or revoked');
+        }
+        if (session.user.status === 'BANNED' || session.user.status === 'SUSPENDED') {
+          throw new ForbiddenException(`Account is ${session.user.status.toLowerCase()}`);
+        }
+      }
+
       req.user = payload;
 
       const requiredRoles = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
@@ -54,7 +78,7 @@ export class JwtAuthGuard implements CanActivate {
       }
       return true;
     } catch (err) {
-      if (err instanceof ForbiddenException) throw err;
+      if (err instanceof ForbiddenException || err instanceof UnauthorizedException) throw err;
       throw new UnauthorizedException('Invalid or expired access token');
     }
   }
