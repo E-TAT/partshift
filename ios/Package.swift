@@ -13,7 +13,8 @@ let package = Package(
         .executableTarget(
             name: "PartShiftApp",
             path: "PartShiftApp",
-            exclude: ["Info.plist"]
+            exclude: ["Info.plist"],
+            resources: [.process("Resources")]
         )
     ]
 )

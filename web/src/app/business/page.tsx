@@ -271,13 +271,13 @@ export default function BusinessDashboard() {
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-bold text-xs">
+              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-xs">
                 P
               </div>
-              <span className="font-bold text-sm tracking-tight">PARTSHIFT</span>
+              <span className="font-extrabold text-sm tracking-[-0.02em]">PARTSHIFT</span>
             </div>
             {business?.proTier && (
-              <span className="text-xs font-semibold text-light-primary dark:text-dark-primary">Pro</span>
+              <span className="text-xs font-medium text-light-primary dark:text-dark-primary">Pro</span>
             )}
           </div>
 
@@ -350,8 +350,8 @@ export default function BusinessDashboard() {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-b border-light-outline/80 dark:border-dark-outline/80 px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold tracking-tight">Operations Overview</h1>
-            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <h1 className="text-xl font-bold tracking-[-0.02em]">Operations Overview</h1>
+            <p className="text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
               Live staffing, 100m geofence kiosk &amp; split UPI settlement
             </p>
           </div>
@@ -371,7 +371,7 @@ export default function BusinessDashboard() {
                 <button
                   key={t}
                   onClick={() => setTab(t)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold capitalize ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium capitalize ${
                     tab === t ? 'bg-light-primary text-light-on-primary' : 'border border-light-outline'
                   }`}
                 >
@@ -392,40 +392,40 @@ export default function BusinessDashboard() {
           {/* 4-Column Pro KPI Row */}
           {analytics && (
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+                <div className="flex items-center justify-between text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   <span>Posted Shifts</span>
                   <span className="w-2 h-2 rounded-full bg-success" />
                 </div>
-                <p className="text-2xl font-bold font-mono tabular-nums">{analytics.totalShiftsPosted}</p>
-                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <p className="text-2xl font-bold tracking-[-0.02em] tabular-nums">{analytics.totalShiftsPosted}</p>
+                <p className="text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   {analytics.uniqueWorkersHired} unique workers hired
                 </p>
               </article>
-              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
-                <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+                <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Shift Fill Rate (Pro)
                 </span>
-                <p className="text-2xl font-bold font-mono tabular-nums">{analytics.fillRatePct}%</p>
-                <p className="text-xs text-light-primary dark:text-dark-primary">
+                <p className="text-2xl font-bold tracking-[-0.02em] tabular-nums">{analytics.fillRatePct}%</p>
+                <p className="text-xs font-medium text-light-primary dark:text-dark-primary">
                   {analytics.repeatWorkerRetentionPct}% repeat retention
                 </p>
               </article>
-              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
-                <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+                <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Avg Time-to-Hire
                 </span>
-                <p className="text-2xl font-bold font-mono tabular-nums">{analytics.avgTimeToHireMinutes}m</p>
-                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <p className="text-2xl font-bold tracking-[-0.02em] tabular-nums">{analytics.avgTimeToHireMinutes}m</p>
+                <p className="text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   AI-ranked candidate feed
                 </p>
               </article>
-              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
-                <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+                <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Total Staffing Spend
                 </span>
-                <p className="text-2xl font-bold font-mono tabular-nums">₹{analytics.totalSpendInr}</p>
-                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <p className="text-2xl font-bold tracking-[-0.02em] tabular-nums">₹{analytics.totalSpendInr}</p>
+                <p className="text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Automated split GST ledger
                 </p>
               </article>
@@ -560,16 +560,16 @@ export default function BusinessDashboard() {
                           {s.status}
                         </span>
                       </div>
-                      <div className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1 flex justify-between font-mono tabular-nums">
+                      <div className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1 flex justify-between tabular-nums">
                         <span>
-                          {s.filledHeadcount}/{s.requiredHeadcount} filled · ₹{s.payRate}/hr
+                          {s.filledHeadcount}/{s.requiredHeadcount} filled · <strong className="font-bold text-light-on-surface dark:text-dark-on-surface">₹{s.payRate}/hr</strong>
                         </span>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             handleClone(s.id);
                           }}
-                          className="text-light-primary dark:text-dark-primary hover:underline inline-flex items-center gap-1 font-sans"
+                          className="text-light-primary dark:text-dark-primary font-semibold hover:underline inline-flex items-center gap-1"
                         >
                           <Copy className="w-3 h-3" /> Clone
                         </button>
@@ -798,14 +798,14 @@ export default function BusinessDashboard() {
           {invoiceModal && (
             <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
               <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline max-w-lg w-full p-6 space-y-4">
-                <h3 className="text-lg font-bold">GST Split Settlement Receipt</h3>
-                <div className="text-sm space-y-2 border-y border-light-outline dark:border-dark-outline py-3 tabular-nums">
-                  <div className="flex justify-between"><span>Invoice #</span><strong className="font-mono">{invoiceModal.payment.invoiceNumber}</strong></div>
-                  <div className="flex justify-between"><span>Gross Worker Wages</span><span className="font-mono">₹{invoiceModal.payment.grossWageAmount}</span></div>
-                  <div className="flex justify-between"><span>Platform Fee ({invoiceModal.feePercentApplied}%)</span><span className="font-mono">₹{invoiceModal.payment.platformFeeAmount}</span></div>
-                  <div className="flex justify-between"><span>GST (18% on fee)</span><span className="font-mono">₹{invoiceModal.payment.gstOnFeeAmount}</span></div>
-                  <div className="flex justify-between font-bold text-base pt-2 border-t border-light-outline dark:border-dark-outline">
-                    <span>Total Settled</span><span className="font-mono">₹{invoiceModal.payment.totalPaidAmount}</span>
+                <h3 className="text-lg font-bold tracking-[-0.015em]">GST Split Settlement Receipt</h3>
+                <div className="text-sm space-y-2.5 border-y border-light-outline dark:border-dark-outline py-3.5 tabular-nums">
+                  <div className="flex justify-between"><span>Invoice #</span><strong className="font-mono font-semibold">{invoiceModal.payment.invoiceNumber}</strong></div>
+                  <div className="flex justify-between"><span>Gross Worker Wages</span><span className="font-bold">₹{invoiceModal.payment.grossWageAmount}</span></div>
+                  <div className="flex justify-between"><span>Platform Fee ({invoiceModal.feePercentApplied}%)</span><span className="font-bold">₹{invoiceModal.payment.platformFeeAmount}</span></div>
+                  <div className="flex justify-between"><span>GST (18% on fee)</span><span className="font-bold">₹{invoiceModal.payment.gstOnFeeAmount}</span></div>
+                  <div className="flex justify-between font-bold text-base pt-2.5 border-t border-light-outline dark:border-dark-outline">
+                    <span>Total Settled</span><span className="font-bold">₹{invoiceModal.payment.totalPaidAmount}</span>
                   </div>
                 </div>
                 <div className="flex gap-2">

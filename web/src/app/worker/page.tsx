@@ -212,12 +212,12 @@ export default function WorkerWebPortal() {
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-bold text-xs">
+              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-xs">
                 P
               </div>
-              <span className="font-bold text-sm tracking-tight">PARTSHIFT</span>
+              <span className="font-extrabold text-sm tracking-[-0.02em]">PARTSHIFT</span>
             </div>
-            <span className="text-xs font-semibold text-light-primary dark:text-dark-primary tabular-nums">
+            <span className="text-xs font-medium text-light-primary dark:text-dark-primary tabular-nums">
               {Math.round(profile?.reliabilityScore ?? 85)} {profile?.tier || 'STD'}
             </span>
           </div>
@@ -227,8 +227,8 @@ export default function WorkerWebPortal() {
               {profile?.fullName || 'Worker'}
               {profile?.verifiedBadge && <BadgeCheck className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />}
             </p>
-            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono mt-0.5">
-              Wallet: ₹{wallet?.balance ?? 0}
+            <p className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums mt-0.5">
+              Wallet: <strong className="font-bold text-light-on-surface dark:text-dark-on-surface">₹{wallet?.balance ?? 0}</strong>
             </p>
           </div>
 
@@ -281,8 +281,8 @@ export default function WorkerWebPortal() {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-b border-light-outline/80 dark:border-dark-outline/80 px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold tracking-tight">Nearby Shifts · Bengaluru</h1>
-            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+            <h1 className="text-xl font-bold tracking-[-0.02em]">Nearby Shifts · Bengaluru</h1>
+            <p className="text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums mt-0.5">
               {feed.length} verified shifts within {radiusKm} km · 0% worker fee
             </p>
           </div>
@@ -317,16 +317,16 @@ export default function WorkerWebPortal() {
                 {feed.map((s) => (
                   <article key={s.id} className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex items-center justify-between gap-4">
                     <div className="min-w-0 space-y-1">
-                      <h2 className="font-bold text-base truncate">{s.title}</h2>
-                      <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-1">
+                      <h2 className="font-semibold text-base truncate">{s.title}</h2>
+                      <p className="text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5" /> {s.venue?.name} · {s.distanceKm} km · {s.durationHours}h
                       </p>
-                      <span className="text-xs font-semibold text-light-primary dark:text-dark-primary tabular-nums">
+                      <span className="text-xs font-medium text-light-primary dark:text-dark-primary tabular-nums">
                         {s.instantBook ? 'Instant Book · ' : ''}{s.matchScore}% AI match
                       </span>
                     </div>
                     <div className="flex flex-col items-end gap-2 shrink-0">
-                      <p className="font-bold text-base font-mono tabular-nums">₹{s.payRate}/hr</p>
+                      <p className="font-bold text-base tabular-nums">₹{s.payRate}/hr</p>
                       {s.myApplication ? (
                         <span className="text-xs px-3 py-1 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated font-semibold">
                           {s.myApplication.status}
@@ -355,7 +355,7 @@ export default function WorkerWebPortal() {
                 <div className="h-[360px] rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline relative p-4 flex flex-col justify-between">
                   <div className="flex flex-wrap gap-2">
                     {feed.slice(0, 6).map((s) => (
-                      <span key={s.id} className="px-3 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-mono font-semibold tabular-nums">
+                      <span key={s.id} className="px-3 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-bold tabular-nums">
                         ₹{s.payRate}/hr · {s.venue?.name?.split(' ')[0]}
                       </span>
                     ))}
@@ -426,8 +426,8 @@ export default function WorkerWebPortal() {
           {tab === 'wallet' && (
             <div className="grid md:grid-cols-2 gap-6">
               <form onSubmit={handleSaveUpi} className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 space-y-3">
-                <h2 className="font-bold text-lg font-mono tabular-nums">Wallet Balance: ₹{wallet?.balance ?? 0}</h2>
-                <p className="text-xs text-light-on-surface-variant">Reliability Score: {profile?.reliabilityScore}/100 ({profile?.tier})</p>
+                <h2 className="font-bold text-lg tracking-[-0.015em] tabular-nums">Wallet Balance: ₹{wallet?.balance ?? 0}</h2>
+                <p className="text-xs font-normal text-light-on-surface-variant">Reliability Score: {profile?.reliabilityScore}/100 ({profile?.tier})</p>
                 <input value={upiVpa} onChange={(e) => setUpiVpa(e.target.value)} placeholder="UPI ID (e.g. aarav@okaxis)" className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm" required />
                 <button className="px-5 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-sm font-semibold">Save &amp; Verify UPI</button>
               </form>
@@ -436,7 +436,7 @@ export default function WorkerWebPortal() {
                 {wallet?.transactions?.map((tx: any) => (
                   <div key={tx.id} className="p-2.5 border border-light-outline dark:border-dark-outline rounded-xl text-xs flex justify-between">
                     <span>{tx.description}</span>
-                    <strong className="text-light-primary dark:text-dark-primary font-mono">+₹{tx.amount}</strong>
+                    <strong className="font-bold text-light-primary dark:text-dark-primary tabular-nums">+₹{tx.amount}</strong>
                   </div>
                 ))}
               </div>
@@ -492,7 +492,7 @@ export default function WorkerWebPortal() {
                   <div className="flex justify-between"><span>Shift</span><strong>{receipt.shiftTitle}</strong></div>
                   <div className="flex justify-between"><span>Approved Hours</span><span className="font-mono">{receipt.approvedHours}h (OT: {receipt.overtimeMinutes}m)</span></div>
                   <div className="flex justify-between"><span>UPI Destination</span><span>{receipt.upiVpa}</span></div>
-                  <div className="flex justify-between font-bold text-base pt-2"><span>Net Paid</span><span className="font-mono">₹{receipt.netWageInr}</span></div>
+                  <div className="flex justify-between font-bold text-base pt-2"><span>Net Paid</span><span className="font-bold tabular-nums">₹{receipt.netWageInr}</span></div>
                 </div>
                 <button onClick={() => setReceipt(null)} className="w-full py-2.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold">Close</button>
               </div>

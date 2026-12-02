@@ -1,7 +1,7 @@
 # PARTSHIFT — Complete Screen Inventory & Feature Coverage Checklist
 
 ## Design System & Component Kit
-- `DESIGN.md` (`node_6548946158218018974`): Obsidian Green tokens, Inter + JetBrains Mono typography, 8pt spacing grid, motion timings.
+- `DESIGN.md` (`node_6548946158218018974`): Obsidian Green tokens, Plus Jakarta Sans (400/500/600/700/800) + JetBrains Mono typography, 8pt spacing grid, motion timings.
 - `components/`: `button.html`, `card.html`, `badge.html`, `input-field.html`, `table.html`, `states.html` (Loading Skeleton, Empty, Error, Success, Offline).
 
 ## Surface A: Worker Mobile App (13 Screens, 390px Dark Mode)

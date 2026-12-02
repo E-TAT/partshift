@@ -12,11 +12,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <head>
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background antialiased">
+      <body className="min-h-screen bg-light-background dark:bg-dark-background font-sans text-light-on-background dark:text-dark-on-background antialiased">
         {children}
       </body>
     </html>

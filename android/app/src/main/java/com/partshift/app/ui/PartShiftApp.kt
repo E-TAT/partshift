@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.partshift.app.camera.QrScannerDialog
 import com.partshift.app.camera.SelfieLivenessDialog
 import com.partshift.app.data.*
@@ -77,23 +78,31 @@ fun PartShiftApp() {
     }
 
     if (!isLoggedIn) {
-        Scaffold(topBar = { TopAppBar(title = { Text("PARTSHIFT", fontWeight = FontWeight.Bold) }) }) { pad ->
+        Scaffold(topBar = { TopAppBar(title = { Text("PARTSHIFT", fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp) }) }) { pad ->
             Column(
                 modifier = Modifier.padding(pad).padding(20.dp).fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Verified shift staffing, settled in real time.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("18+ KYC · 100m geofence QR · Direct UPI", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Verified shift staffing, settled in real time.",
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    "18+ KYC · 100m geofence QR · Direct UPI",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = role == "WORKER",
                         onClick = { role = "WORKER"; phone = "+919777700001" },
-                        label = { Text("Worker Mode") }
+                        label = { Text("Worker Mode", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium) }
                     )
                     FilterChip(
                         selected = role == "BUSINESS",
                         onClick = { role = "BUSINESS"; phone = "+919888800001" },
-                        label = { Text("Business Manager") }
+                        label = { Text("Business Manager", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium) }
                     )
                 }
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number") }, modifier = Modifier.fillMaxWidth())
@@ -165,7 +174,13 @@ fun PartShiftApp() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (role == "WORKER") "PartShift Worker" else "On-Site Manager") },
+                title = {
+                    Text(
+                        if (role == "WORKER") "PartShift Worker" else "On-Site Manager",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 actions = {
                     IconButton(onClick = { scope.launch { refreshData() } }) { Icon(Icons.Default.Refresh, "Refresh") }
                     IconButton(onClick = {
@@ -208,7 +223,7 @@ fun PartShiftApp() {
                             FilterChip(selected = showMapSummary, onClick = { showMapSummary = !showMapSummary }, label = { Text(if (showMapSummary) "List" else "Pins") })
                         }
                         Spacer(Modifier.height(8.dp))
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(feed) { s ->
                                 OutlinedCard(
                                     modifier = Modifier.fillMaxWidth(),
@@ -216,10 +231,22 @@ fun PartShiftApp() {
                                     border = StitchTokens.CardBorder,
                                     colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                                 ) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text(s.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                            Text("₹${s.payRate.toInt()}/hr", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                                            Text(
+                                                s.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                            )
+                                            Text(
+                                                "₹${s.payRate.toInt()}/hr",
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
                                         }
                                         val pinNote = if (showMapSummary && s.venue != null) " • GPS (${s.venue.lat}, ${s.venue.lng})" else ""
                                         Text("${s.venue?.name ?: ""} • ${s.distanceKm ?: 0.0} km • Match ${s.matchScore ?: 90}%$pinNote", style = MaterialTheme.typography.bodySmall)
@@ -243,16 +270,16 @@ fun PartShiftApp() {
                         }
                     }
                     1 -> {
-                        Text("My Shifts & Geofenced Check-In (<=100m)", fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
+                        Text("My Shifts & Geofenced Check-In (<=100m)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp))
                         OutlinedTextField(value = otpCheckInInput, onValueChange = { otpCheckInInput = it }, label = { Text("Manager 4-Digit OTP") }, modifier = Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(workerMe?.applications ?: emptyList()) { app ->
                                 Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(app.shift?.title ?: "Shift", fontWeight = FontWeight.Bold)
-                                        Text("Status: ${app.status}")
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(app.shift?.title ?: "Shift", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                        Text("Status: ${app.status}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             if (app.status == "SHORTLISTED" || app.status == "CONFIRMED") {
                                                 OutlinedButton(onClick = {
@@ -310,11 +337,21 @@ fun PartShiftApp() {
                         }
                     }
                     2 -> {
-                        Text("Wallet & Instant UPI Payouts", fontWeight = FontWeight.Bold)
-                        Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text("Settled Balance: ₹${wallet?.balance ?: 0.0}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                Text("Reliability Score: ${workerMe?.reliabilityScore ?: 85.0}/100 (${workerMe?.tier ?: "STANDARD"})")
+                        Text("Wallet & Instant UPI Payouts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Card(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Settled Balance: ₹${wallet?.balance ?: 0.0}",
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                                Text(
+                                    "Reliability Score: ${workerMe?.reliabilityScore ?: 85.0}/100 (${workerMe?.tier ?: "STANDARD"})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -327,20 +364,27 @@ fun PartShiftApp() {
                                 }
                             }) { Text("Save") }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Spacer(Modifier.height(10.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(wallet?.transactions ?: emptyList()) { tx ->
                                 Card(Modifier.fillMaxWidth()) {
-                                    Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Text(tx.description, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                        Text("+₹${tx.amount}", fontWeight = FontWeight.Bold)
+                                        Text(
+                                            "+₹${tx.amount}",
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
                                 }
                             }
                         }
                     }
                     3 -> {
-                        Text("Universal 18+ KYC & Availability", fontWeight = FontWeight.Bold)
+                        Text("Universal 18+ KYC & Availability", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         Text("Status: ${workerMe?.kycStatus} • Verified Badge: ${workerMe?.verifiedBadge}")
                         Spacer(Modifier.height(8.dp))
@@ -375,21 +419,30 @@ fun PartShiftApp() {
                     }
                 }
             } else {
-                Text("Live Roster & On-Site Attendance", fontWeight = FontWeight.Bold)
+                Text("Live Roster & On-Site Attendance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 managerToken?.let { tok ->
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text("Manager 60s Check-In OTP: ${tok.otp}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            Text("Expires in ${tok.expiresInSeconds}s • Geofence ${tok.geofenceRadiusM}m")
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Manager 60s Check-In OTP: ${tok.otp}",
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                            Text("Expires in ${tok.expiresInSeconds}s • Geofence ${tok.geofenceRadiusM}m", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(bizShifts) { sh ->
                         Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(sh.title, fontWeight = FontWeight.Bold)
-                                Text("${sh.filledHeadcount}/${sh.requiredHeadcount} Confirmed • ₹${sh.payRate}/hr")
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(sh.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${sh.filledHeadcount}/${sh.requiredHeadcount} Confirmed • ₹${sh.payRate}/hr",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = { scope.launch { managerToken = ApiClient.api.getManagerToken(sh.id) } }) { Text("Show QR/OTP") }
                                     OutlinedButton(onClick = {

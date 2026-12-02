@@ -12,7 +12,7 @@ struct BusinessManagerView: View {
                 VStack(spacing: 14) {
                     if !banner.isEmpty {
                         Text(banner)
-                            .font(.caption.weight(.semibold))
+                            .font(PartShiftFont.buttonSmall)
                             .padding(10)
                             .frame(maxWidth: .infinity)
                             .background(StitchColors.primaryContainer)
@@ -23,12 +23,13 @@ struct BusinessManagerView: View {
                     if let tok = tokenInfo {
                         VStack(spacing: 6) {
                             Text("60s Rotating Kiosk OTP")
-                                .font(.caption.weight(.semibold))
+                                .font(PartShiftFont.labelSmall)
                                 .foregroundStyle(StitchColors.primary)
                             Text(tok.otp)
-                                .font(.largeTitle.bold().monospacedDigit())
+                                .font(PartShiftFont.custom(.bold, size: 32, relativeTo: .largeTitle))
+                                .monospacedDigit()
                             Text("Expires in \(tok.expiresInSeconds)s · \(tok.geofenceRadiusM)m geofence")
-                                .font(.caption)
+                                .font(PartShiftFont.bodySmall)
                                 .foregroundStyle(StitchColors.onSurfaceVariant)
                         }
                         .frame(maxWidth: .infinity)
@@ -38,20 +39,23 @@ struct BusinessManagerView: View {
                     ForEach(shifts) { shift in
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
-                                Text(shift.title).font(.headline)
+                                Text(shift.title)
+                                    .font(PartShiftFont.titleMedium)
                                 Spacer()
                                 Text("₹\(Int(shift.payRate))/hr")
-                                    .font(.subheadline.bold().monospacedDigit())
+                                    .font(PartShiftFont.financialMedium)
+                                    .monospacedDigit()
                                     .foregroundStyle(StitchColors.primary)
                             }
                             Text("\(shift.filledHeadcount)/\(shift.requiredHeadcount) Confirmed · \(shift.venue?.name ?? "")")
-                                .font(.caption)
+                                .font(PartShiftFont.bodySmall)
                                 .foregroundStyle(StitchColors.onSurfaceVariant)
 
                             HStack(spacing: 10) {
                                 Button("Kiosk QR / OTP") {
                                     Task { tokenInfo = try? await api.fetchManagerToken(shiftId: shift.id) }
                                 }
+                                .font(PartShiftFont.buttonSmall)
                                 .buttonStyle(.borderedProminent)
                                 .tint(StitchColors.primary)
                                 .controlSize(.small)
@@ -62,6 +66,7 @@ struct BusinessManagerView: View {
                                         banner = "Urgent backup alert sent to standby pool!"
                                     }
                                 }
+                                .font(PartShiftFont.buttonSmall)
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                             }
@@ -69,7 +74,7 @@ struct BusinessManagerView: View {
                             ForEach((shift.applications ?? []).filter { $0.status == "CHECKED_OUT" }) { app in
                                 HStack {
                                     Text("\(app.worker?.fullName ?? "Worker") checked out")
-                                        .font(.caption)
+                                        .font(PartShiftFont.bodySmall)
                                     Spacer()
                                     Button("Approve Hours") {
                                         Task {
@@ -78,6 +83,7 @@ struct BusinessManagerView: View {
                                             shifts = (try? await api.fetchBusinessShifts()) ?? []
                                         }
                                     }
+                                    .font(PartShiftFont.buttonSmall)
                                     .buttonStyle(.borderedProminent)
                                     .tint(StitchColors.primary)
                                     .controlSize(.mini)

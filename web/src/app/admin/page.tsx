@@ -159,12 +159,12 @@ export default function AdminConsole() {
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-bold text-xs">
+              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-xs">
                 P
               </div>
-              <span className="font-bold text-sm tracking-tight">PARTSHIFT</span>
+              <span className="font-extrabold text-sm tracking-[-0.02em]">PARTSHIFT</span>
             </div>
-            <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">Ops</span>
+            <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Ops</span>
           </div>
 
           <nav className="flex flex-col gap-1 text-sm font-medium">
@@ -222,8 +222,8 @@ export default function AdminConsole() {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-b border-light-outline/80 dark:border-dark-outline/80 px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold tracking-tight">Operations &amp; Trust Console</h1>
-            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <h1 className="text-xl font-bold tracking-[-0.02em]">Operations &amp; Trust Console</h1>
+            <p className="text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
               KYC verification, AI spam moderation, disputes &amp; surge pricing
             </p>
           </div>
@@ -239,7 +239,7 @@ export default function AdminConsole() {
                 <button
                   key={t}
                   onClick={() => setTab(t)}
-                  className={`px-2.5 py-1 rounded-full text-xs capitalize ${
+                  className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize ${
                     tab === t ? 'bg-light-primary text-light-on-primary' : 'border border-light-outline'
                   }`}
                 >
@@ -259,21 +259,21 @@ export default function AdminConsole() {
 
           {/* 4-Column Operations KPIs */}
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
-              <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">Pending KYC</span>
-              <p className="text-2xl font-bold font-mono tabular-nums">{pendingKycCount}</p>
+            <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+              <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Pending KYC</span>
+              <p className="text-2xl font-bold tracking-[-0.02em] tabular-nums">{pendingKycCount}</p>
             </article>
-            <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
-              <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">Open Disputes</span>
-              <p className="text-2xl font-bold font-mono tabular-nums">{openDisputesCount}</p>
+            <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+              <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Open Disputes</span>
+              <p className="text-2xl font-bold tracking-[-0.02em] tabular-nums">{openDisputesCount}</p>
             </article>
-            <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
-              <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">AI-Flagged Shifts</span>
-              <p className="text-2xl font-bold font-mono tabular-nums">{flaggedCount}</p>
+            <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+              <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">AI-Flagged Shifts</span>
+              <p className="text-2xl font-bold tracking-[-0.02em] tabular-nums">{flaggedCount}</p>
             </article>
-            <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
-              <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">Active Cities</span>
-              <p className="text-2xl font-bold font-mono tabular-nums">{data?.cities?.length || 0}</p>
+            <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+              <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Active Cities</span>
+              <p className="text-2xl font-bold tracking-[-0.02em] tabular-nums">{data?.cities?.length || 0}</p>
             </article>
           </section>
 
@@ -370,7 +370,7 @@ export default function AdminConsole() {
                 {data?.pricingRules?.map((r: any) => (
                   <div key={r.id} className="p-3 rounded-xl border border-light-outline dark:border-dark-outline text-sm flex justify-between">
                     <span>{r.name}</span>
-                    <strong className="font-mono tabular-nums">{r.feePercent}% · Floor ₹{r.minWageFloor}/hr</strong>
+                    <strong className="font-bold tabular-nums">{r.feePercent}% · Floor ₹{r.minWageFloor}/hr</strong>
                   </div>
                 ))}
               </div>
@@ -456,8 +456,8 @@ export default function AdminConsole() {
                         : 'bg-light-background dark:bg-dark-surface-elevated border-light-outline dark:border-dark-outline'
                     }`}
                   >
-                    <div className="font-bold text-xs">{f.day}</div>
-                    <div className="text-2xl font-bold font-mono tabular-nums mt-1">{f.demandIndex}x</div>
+                    <div className="font-semibold text-xs">{f.day}</div>
+                    <div className="text-2xl font-bold tracking-[-0.02em] tabular-nums mt-1">{f.demandIndex}x</div>
                     <div className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
                       +{f.recommendedStandbyBufferPct}% standby
                     </div>

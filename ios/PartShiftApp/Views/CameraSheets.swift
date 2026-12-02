@@ -70,7 +70,7 @@ struct SelfieLivenessSheet: View {
         NavigationStack {
             VStack(spacing: 12) {
                 Text(faceDetected ? "Face detected — ready for liveness capture" : "Center your face and blink naturally")
-                    .font(.subheadline)
+                    .font(PartShiftFont.labelLarge)
                     .foregroundStyle(faceDetected ? .green : .secondary)
 
                 SelfieCameraRepresentable(
@@ -88,6 +88,7 @@ struct SelfieLivenessSheet: View {
                 Button("Capture Live Selfie") {
                     triggerCapture = true
                 }
+                .font(PartShiftFont.button)
                 .buttonStyle(.borderedProminent)
                 .disabled(!faceDetected)
             }

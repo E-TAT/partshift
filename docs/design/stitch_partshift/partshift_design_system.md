@@ -75,68 +75,109 @@ colors:
 
 ## Typography
 
-**Inter** is the primary typeface across mobile, web dashboard, and admin console, paired with **JetBrains Mono** for 4-digit check-in OTPs, GSTIN numbers, and transaction IDs. All currency amounts, hourly rates, distances, timestamps, and table figures use `tabular-nums`.
+**Plus Jakarta Sans** is the primary typeface across all Android, iOS, and web interfaces (worker, business, admin, and public landing pages), paired with **JetBrains Mono** strictly for 4-digit check-in OTPs, GSTIN numbers, and transaction IDs. All financial values (currency amounts, hourly rates, GST totals) use **Plus Jakarta Sans Bold (`700`)** with `tabular-nums`, and distances, timestamps, and table figures use `tabular-nums`.
 
-Icons: Material Symbols Outlined (clean 1.5px-weight stroke aesthetic).
+### Font Weight Hierarchy
+- **Regular (`400`)**: Body text and descriptions
+- **Medium (`500`)**: Navigation and secondary labels
+- **SemiBold (`600`)**: Buttons, job titles, and component headings
+- **Bold (`700`)**: Page headings, section headings, and financial values
+- **ExtraBold (`800`)**: Marketing headlines and major brand statements
+
+Icons: Material Symbols Outlined (clean 1.5px-weight stroke aesthetic) & Lucide Icons / SF Symbols.
 
 ```yaml
 typography:
+  fontFamilyPrimary: "Plus Jakarta Sans"
+  fontFamilyMono: "JetBrains Mono"
+  weights:
+    regular: 400    # Body text and descriptions
+    medium: 500     # Navigation and secondary labels
+    semibold: 600   # Buttons, job titles and component headings
+    bold: 700       # Page headings, section headings and financial values
+    extrabold: 800  # Marketing headlines and major brand statements
   display-lg:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 36px
-    fontWeight: 700
+    fontWeight: 800
     lineHeight: 44px
-    letterSpacing: -0.5px
+    letterSpacing: -0.9px
   display-lg-mobile:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 32px
-    fontWeight: 700
+    fontWeight: 800
     lineHeight: 38px
-    letterSpacing: -0.5px
+    letterSpacing: -0.7px
+  brand-statement:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: 18px
+    fontWeight: 800
+    lineHeight: 24px
+    letterSpacing: -0.35px
   headline-lg:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 24px
-    fontWeight: 600
+    fontWeight: 700
     lineHeight: 32px
-    letterSpacing: -0.3px
+    letterSpacing: -0.4px
   headline-lg-mobile:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 22px
     fontWeight: 700
     lineHeight: 28px
-    letterSpacing: -0.3px
+    letterSpacing: -0.35px
   headline-md:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 19px
     fontWeight: 700
     lineHeight: 25px
-    letterSpacing: -0.2px
+    letterSpacing: -0.25px
+  financial-lg:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: 24px
+    fontWeight: 700
+    lineHeight: 30px
+    letterSpacing: -0.4px
+    fontVariantNumeric: tabular-nums
+  financial-md:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: 16px
+    fontWeight: 700
+    lineHeight: 22px
+    letterSpacing: -0.15px
+    fontVariantNumeric: tabular-nums
   title-md:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 16px
     fontWeight: 600
     lineHeight: 22px
     letterSpacing: 0px
+  button-md:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 20px
+    letterSpacing: 0px
   body-md:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 15px
     fontWeight: 400
-    lineHeight: 22px
+    lineHeight: 24px
     letterSpacing: 0px
   body-sm:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 13px
     fontWeight: 400
-    lineHeight: 18px
+    lineHeight: 19px
     letterSpacing: 0px
   label-lg:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 14px
     fontWeight: 500
     lineHeight: 20px
     letterSpacing: 0px
   label-sm:
-    fontFamily: "Inter"
+    fontFamily: "Plus Jakarta Sans"
     fontSize: 12px
     fontWeight: 500
     lineHeight: 16px

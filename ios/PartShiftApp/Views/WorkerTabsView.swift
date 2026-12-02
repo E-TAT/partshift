@@ -30,7 +30,7 @@ struct WorkerTabsView: View {
             NavigationStack {
                 VStack {
                     if !banner.isEmpty {
-                        Text(banner).font(.caption).padding(8).frame(maxWidth: .infinity).background(Color.indigo.opacity(0.1))
+                        Text(banner).font(PartShiftFont.labelSmall).padding(8).frame(maxWidth: .infinity).background(StitchColors.primaryContainer).foregroundStyle(StitchColors.onPrimaryContainer)
                     }
                     HStack {
                         Menu("\(Int(radiusKm))km") {
@@ -38,6 +38,7 @@ struct WorkerTabsView: View {
                             Button("30 km") { radiusKm = 30; Task { await loadAll() } }
                             Button("50 km") { radiusKm = 50; Task { await loadAll() } }
                         }
+                        .font(PartShiftFont.labelLarge)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
 
@@ -46,13 +47,14 @@ struct WorkerTabsView: View {
                             Button("₹180+/hr") { minPay = 180; Task { await loadAll() } }
                             Button("₹220+/hr") { minPay = 220; Task { await loadAll() } }
                         }
+                        .font(PartShiftFont.labelLarge)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
 
                         Toggle("Instant", isOn: $instantOnly)
                             .labelsHidden()
                             .onChange(of: instantOnly) { _, _ in Task { await loadAll() } }
-                        Text("Instant").font(.caption)
+                        Text("Instant").font(PartShiftFont.labelSmall)
 
                         Spacer()
                         Picker("View", selection: $showMap) {
@@ -74,9 +76,10 @@ struct WorkerTabsView: View {
                                                 selectedMapShift = shift
                                             } label: {
                                                 Text("₹\(Int(shift.payRate))")
-                                                    .font(.caption.bold())
+                                                    .font(PartShiftFont.financialSmall)
+                                                    .monospacedDigit()
                                                     .padding(6)
-                                                    .background(Color.indigo)
+                                                    .background(StitchColors.primary)
                                                     .foregroundStyle(.white)
                                                     .clipShape(Capsule())
                                             }
@@ -86,8 +89,10 @@ struct WorkerTabsView: View {
                             }
                             if let sel = selectedMapShift {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text(sel.title).font(.headline)
-                                    Text("\(sel.venue?.name ?? "") • ₹\(Int(sel.payRate))/hr").font(.caption)
+                                    Text(sel.title).font(PartShiftFont.titleMedium)
+                                    Text("\(sel.venue?.name ?? "") • ₹\(Int(sel.payRate))/hr")
+                                        .font(PartShiftFont.bodySmall)
+                                        .monospacedDigit()
                                     Button(sel.instantBook ? "Instant Book" : "1-Tap Apply") {
                                         Task {
                                             _ = try? await api.applyToShift(shiftId: sel.id)
@@ -95,6 +100,7 @@ struct WorkerTabsView: View {
                                             await loadAll()
                                         }
                                     }
+                                    .font(PartShiftFont.buttonSmall)
                                     .buttonStyle(.borderedProminent)
                                 }
                                 .padding()
@@ -108,14 +114,17 @@ struct WorkerTabsView: View {
                         List(feed) { shift in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
-                                    Text(shift.title).font(.headline)
+                                    Text(shift.title).font(PartShiftFont.titleMedium)
                                     Spacer()
-                                    Text("₹\(Int(shift.payRate))/hr").bold().monospacedDigit().foregroundStyle(StitchColors.primary)
+                                    Text("₹\(Int(shift.payRate))/hr")
+                                        .font(PartShiftFont.financialMedium)
+                                        .monospacedDigit()
+                                        .foregroundStyle(StitchColors.primary)
                                 }
                                 Text("\(shift.venue?.name ?? "") • \(String(format: "%.1f", shift.distanceKm ?? 0)) km • Match \(Int(shift.matchScore ?? 90))%")
-                                    .font(.caption).foregroundStyle(StitchColors.onSurfaceVariant)
+                                    .font(PartShiftFont.bodySmall).foregroundStyle(StitchColors.onSurfaceVariant)
                                 if let app = shift.myApplication {
-                                    Text("Status: \(app.status)").font(.caption.bold()).foregroundStyle(.green)
+                                    Text("Status: \(app.status)").font(PartShiftFont.labelSmall).foregroundStyle(.green)
                                 } else {
                                     Button(shift.instantBook ? "Instant Book" : "1-Tap Apply") {
                                         Task {
@@ -126,6 +135,7 @@ struct WorkerTabsView: View {
                                             } catch { banner = error.localizedDescription }
                                         }
                                     }
+                                    .font(PartShiftFont.buttonSmall)
                                     .buttonStyle(.borderedProminent)
                                     .controlSize(.small)
                                 }
@@ -149,8 +159,8 @@ struct WorkerTabsView: View {
 
                     List(workerMe?.applications ?? []) { app in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(app.shift?.title ?? "Shift").font(.headline)
-                            Text("Status: \(app.status)").font(.caption)
+                            Text(app.shift?.title ?? "Shift").font(PartShiftFont.titleMedium)
+                            Text("Status: \(app.status)").font(PartShiftFont.labelSmall).foregroundStyle(StitchColors.onSurfaceVariant)
                             HStack {
                                 if app.status == "SHORTLISTED" || app.status == "CONFIRMED" {
                                     Button("En Route") {
@@ -237,11 +247,16 @@ struct WorkerTabsView: View {
             NavigationStack {
                 List {
                     Section("Earnings & Reliability") {
-                        Text("Settled Balance: ₹\(String(format: "%.2f", wallet?.balance ?? 0))").font(.title3.bold())
+                        Text("Settled Balance: ₹\(String(format: "%.2f", wallet?.balance ?? 0))")
+                            .font(PartShiftFont.financialLarge)
+                            .monospacedDigit()
                         Text("Reliability Score: \(Int(workerMe?.reliabilityScore ?? 85))/100 (\(workerMe?.tier ?? "STANDARD"))")
+                            .font(PartShiftFont.bodySmall)
+                            .foregroundStyle(StitchColors.onSurfaceVariant)
                     }
                     Section("UPI Payout Account") {
                         TextField("UPI ID (e.g. name@okaxis)", text: $upiInput)
+                            .font(PartShiftFont.bodyMedium)
                         Button("Save & Verify UPI") {
                             Task {
                                 try? await api.updateUpi(upiVpa: upiInput)
@@ -249,13 +264,17 @@ struct WorkerTabsView: View {
                                 await loadAll()
                             }
                         }
+                        .font(PartShiftFont.button)
                     }
                     Section("Transactions") {
                         ForEach(wallet?.transactions ?? []) { tx in
                             HStack {
-                                Text(tx.description).font(.caption)
+                                Text(tx.description).font(PartShiftFont.bodySmall)
                                 Spacer()
-                                Text("+₹\(Int(tx.amount))").bold()
+                                Text("+₹\(Int(tx.amount))")
+                                    .font(PartShiftFont.financialMedium)
+                                    .monospacedDigit()
+                                    .foregroundStyle(StitchColors.primary)
                             }
                         }
                     }

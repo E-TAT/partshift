@@ -12,29 +12,31 @@ struct AuthView: View {
             VStack(spacing: 20) {
                 HStack(spacing: 10) {
                     Text("P")
-                        .font(.headline.bold())
+                        .font(PartShiftFont.titleMedium)
                         .frame(width: 34, height: 34)
                         .background(StitchColors.primary)
                         .foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     Text("PARTSHIFT")
-                        .font(.title3.bold())
+                        .font(PartShiftFont.brandStatement)
+                        .tracking(-0.4)
                     Spacer()
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Verified shift staffing, settled in real time.")
-                        .font(.title2.bold())
+                        .font(PartShiftFont.marketingHeadline)
+                        .tracking(-0.5)
                     Text("18+ KYC workers · 100m geofenced QR check-in · Direct UPI payouts")
-                        .font(.subheadline)
+                        .font(PartShiftFont.bodySmall)
                         .foregroundStyle(StitchColors.onSurfaceVariant)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(spacing: 14) {
                     Picker("Role", selection: $role) {
-                        Text("Worker").tag("WORKER")
-                        Text("Business Manager").tag("BUSINESS")
+                        Text("Worker").font(PartShiftFont.labelLarge).tag("WORKER")
+                        Text("Business Manager").font(PartShiftFont.labelLarge).tag("BUSINESS")
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: role) { _, newRole in
@@ -42,16 +44,18 @@ struct AuthView: View {
                     }
 
                     TextField("Phone Number", text: $phone)
+                        .font(PartShiftFont.bodyMedium)
                         .textFieldStyle(.roundedBorder)
                         .keyboardType(.phonePad)
 
                     TextField("OTP (Sandbox: 123456)", text: $otp)
+                        .font(PartShiftFont.bodyMedium)
                         .textFieldStyle(.roundedBorder)
                         .keyboardType(.numberPad)
 
                     if !errorMessage.isEmpty {
                         Text(errorMessage)
-                            .font(.caption)
+                            .font(PartShiftFont.labelSmall)
                             .foregroundStyle(.red)
                     }
 
@@ -65,7 +69,7 @@ struct AuthView: View {
                         }
                     } label: {
                         Text("Verify & Sign In")
-                            .fontWeight(.semibold)
+                            .font(PartShiftFont.button)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
                             .background(StitchColors.primary)
