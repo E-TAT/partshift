@@ -133,7 +133,15 @@ data class WalletDto(val balance: Double, val upiVpa: String?, val payoutVerifie
 
 data class CheckInReq(val shiftId: String, val lat: Double, val lng: Double, val isMockLocation: Boolean, val method: String, val proof: String)
 data class CheckInRes(val ok: Boolean, val distanceM: Int)
-data class KycSubmitReq(val docType: String, val docNumber: String, val dob: String)
+data class KycUploadReq(val side: String, val base64Data: String, val mimeType: String = "image/jpeg")
+data class KycUploadRes(val ok: Boolean, val fileUrl: String)
+data class KycSubmitReq(
+    val docType: String,
+    val docNumber: String,
+    val dob: String,
+    val frontImageUrl: String? = null,
+    val selfieImageUrl: String? = null
+)
 data class TokenRes(val shiftId: String, val otp: String, val qrPayload: String, val expiresInSeconds: Int, val geofenceRadiusM: Int)
 
 interface PartShiftApi {
@@ -154,8 +162,18 @@ interface PartShiftApi {
         @Query("lat") lat: Double,
         @Query("lng") lng: Double,
         @Query("radiusKm") radiusKm: Double = 30.0,
+        @Query("minPay") minPay: Double = 0.0,
         @Query("instantBook") instantBook: Boolean? = null
     ): List<ShiftDto>
+
+    @POST("storage/kyc-upload")
+    suspend fun uploadKycImage(@Body req: KycUploadReq): KycUploadRes
+
+    @POST("payments/applications/{appId}/review")
+    suspend fun submitReview(@Path("appId") appId: String, @Body body: Map<String, @JvmSuppressWildcards Any>): Map<String, Any>
+
+    @POST("admin/disputes")
+    suspend fun raiseDispute(@Body body: Map<String, String>): Map<String, Any>
 
     @POST("shifts/{id}/apply")
     suspend fun applyToShift(@Path("id") shiftId: String): ApplicationDto

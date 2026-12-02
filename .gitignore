@@ -10,6 +10,7 @@ node_modules/
 
 # Backend (NestJS + Prisma SQLite)
 backend/dist/
+backend/uploads/
 backend/prisma/dev.db
 backend/prisma/dev.db-journal
 

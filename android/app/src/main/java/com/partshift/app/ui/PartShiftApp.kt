@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.partshift.app.camera.QrScannerDialog
+import com.partshift.app.camera.SelfieLivenessDialog
 import com.partshift.app.data.*
 import com.partshift.app.location.LocationHelper
 import kotlinx.coroutines.launch
@@ -36,15 +39,26 @@ fun PartShiftApp() {
     var bizShifts by remember { mutableStateOf<List<ShiftDto>>(emptyList()) }
     var managerToken by remember { mutableStateOf<TokenRes?>(null) }
 
+    // Filters & Modals
+    var radiusKm by remember { mutableDoubleStateOf(30.0) }
+    var minPay by remember { mutableDoubleStateOf(0.0) }
     var instantOnly by remember { mutableStateOf(false) }
+    var showMapSummary by remember { mutableStateOf(false) }
+
     var otpCheckInInput by remember { mutableStateOf("") }
+    var qrScanShiftId by remember { mutableStateOf<String?>(null) }
+    var qrScanIsCheckout by remember { mutableStateOf(false) }
+    var showSelfieDialog by remember { mutableStateOf(false) }
+    var selfieUploadedUrl by remember { mutableStateOf<String?>(null) }
+
     var upiInput by remember { mutableStateOf("") }
     var aadhaarInput by remember { mutableStateOf("987654321234") }
+    var weekendAvailable by remember { mutableStateOf(true) }
 
     suspend fun refreshData() {
         try {
             if (role == "WORKER") {
-                feed = ApiClient.api.getShiftFeed(12.9352, 77.6245, 30.0, if (instantOnly) true else null)
+                feed = ApiClient.api.getShiftFeed(12.9352, 77.6245, radiusKm, minPay, if (instantOnly) true else null)
                 workerMe = ApiClient.api.getWorkerMe()
                 wallet = ApiClient.api.getWallet()
                 upiInput = wallet?.upiVpa ?: ""
@@ -58,9 +72,7 @@ fun PartShiftApp() {
     }
 
     LaunchedEffect(isLoggedIn) {
-        if (isLoggedIn) {
-            refreshData()
-        }
+        if (isLoggedIn) refreshData()
     }
 
     if (!isLoggedIn) {
@@ -99,12 +111,53 @@ fun PartShiftApp() {
                             }
                         }
                     }
-                ) {
-                    Text("Verify OTP & Continue")
-                }
+                ) { Text("Verify OTP & Continue") }
             }
         }
         return
+    }
+
+    if (qrScanShiftId != null) {
+        QrScannerDialog(
+            onQrDetected = { qrPayload ->
+                val targetId = qrScanShiftId!!
+                val checkout = qrScanIsCheckout
+                qrScanShiftId = null
+                scope.launch {
+                    try {
+                        val gps = locationHelper.fetchVerifiedGpsOrFallback()
+                        val res = if (checkout) {
+                            ApiClient.api.checkOut(CheckInReq(targetId, gps.lat, gps.lng, gps.isMock, "QR", qrPayload))
+                        } else {
+                            ApiClient.api.checkIn(CheckInReq(targetId, gps.lat, gps.lng, gps.isMock, "QR", qrPayload))
+                        }
+                        statusBanner = "${if (checkout) "Checked Out" else "Checked In"} via QR at ${res.distanceM}m!"
+                        refreshData()
+                    } catch (e: Exception) {
+                        statusBanner = e.message ?: "QR attendance failed"
+                    }
+                }
+            },
+            onDismiss = { qrScanShiftId = null }
+        )
+    }
+
+    if (showSelfieDialog) {
+        SelfieLivenessDialog(
+            onCapturedBase64 = { b64 ->
+                showSelfieDialog = false
+                scope.launch {
+                    try {
+                        val up = ApiClient.api.uploadKycImage(KycUploadReq("selfie", b64))
+                        selfieUploadedUrl = up.fileUrl
+                        statusBanner = "Live selfie captured & uploaded securely!"
+                    } catch (e: Exception) {
+                        statusBanner = e.message ?: "Selfie upload failed"
+                    }
+                }
+            },
+            onDismiss = { showSelfieDialog = false }
+        )
     }
 
     Scaffold(
@@ -119,7 +172,7 @@ fun PartShiftApp() {
                             SessionStore.clear()
                             isLoggedIn = false
                         }
-                    }) { Icon(Icons.Default.Logout, "Logout") }
+                    }) { Icon(Icons.AutoMirrored.Filled.Logout, "Logout") }
                 }
             )
         },
@@ -146,9 +199,11 @@ fun PartShiftApp() {
             if (role == "WORKER") {
                 when (activeTab) {
                     0 -> {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Text("Nearby AI-Matched Shifts", fontWeight = FontWeight.Bold)
-                            FilterChip(selected = instantOnly, onClick = { instantOnly = !instantOnly; scope.launch { refreshData() } }, label = { Text("Instant Book") })
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(selected = instantOnly, onClick = { instantOnly = !instantOnly; scope.launch { refreshData() } }, label = { Text("Instant") })
+                            FilterChip(selected = radiusKm <= 10.0, onClick = { radiusKm = if (radiusKm <= 10.0) 30.0 else 10.0; scope.launch { refreshData() } }, label = { Text("${radiusKm.toInt()}km") })
+                            FilterChip(selected = minPay >= 200.0, onClick = { minPay = if (minPay >= 200.0) 0.0 else 200.0; scope.launch { refreshData() } }, label = { Text("₹200+") })
+                            FilterChip(selected = showMapSummary, onClick = { showMapSummary = !showMapSummary }, label = { Text(if (showMapSummary) "List" else "Pins") })
                         }
                         Spacer(Modifier.height(8.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -159,7 +214,8 @@ fun PartShiftApp() {
                                             Text(s.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                             Text("₹${s.payRate.toInt()}/hr", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                         }
-                                        Text("${s.venue?.name ?: ""} • ${s.distanceKm ?: 0.0} km • Match ${s.matchScore ?: 90}%", style = MaterialTheme.typography.bodySmall)
+                                        val pinNote = if (showMapSummary && s.venue != null) " • GPS (${s.venue.lat}, ${s.venue.lng})" else ""
+                                        Text("${s.venue?.name ?: ""} • ${s.distanceKm ?: 0.0} km • Match ${s.matchScore ?: 90}%$pinNote", style = MaterialTheme.typography.bodySmall)
                                         Text("Dress: ${s.dressCode}", style = MaterialTheme.typography.bodySmall)
                                         if (s.myApplication != null) {
                                             AssistChip(onClick = {}, label = { Text("Status: ${s.myApplication.status}") })
@@ -170,9 +226,7 @@ fun PartShiftApp() {
                                                         val app = ApiClient.api.applyToShift(s.id)
                                                         statusBanner = "Applied! Status: ${app.status}"
                                                         refreshData()
-                                                    } catch (e: Exception) {
-                                                        statusBanner = e.message ?: "Apply failed"
-                                                    }
+                                                    } catch (e: Exception) { statusBanner = e.message ?: "Apply failed" }
                                                 }
                                             }) { Text(if (s.instantBook) "Instant Book" else "One-Tap Apply") }
                                         }
@@ -184,7 +238,7 @@ fun PartShiftApp() {
                     1 -> {
                         Text("My Shifts & Geofenced Check-In (<=100m)", fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(value = otpCheckInInput, onValueChange = { otpCheckInInput = it }, label = { Text("Manager 4-Digit OTP / QR Payload") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = otpCheckInInput, onValueChange = { otpCheckInInput = it }, label = { Text("Manager 4-Digit OTP") }, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(workerMe?.applications ?: emptyList()) { app ->
@@ -193,17 +247,27 @@ fun PartShiftApp() {
                                         Text(app.shift?.title ?: "Shift", fontWeight = FontWeight.Bold)
                                         Text("Status: ${app.status}")
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (app.status == "SHORTLISTED" || app.status == "CONFIRMED") {
+                                                OutlinedButton(onClick = {
+                                                    scope.launch {
+                                                        ApiClient.api.confirmLockIn(app.shiftId, mapOf("enRoute" to true))
+                                                        statusBanner = "Marked En Route!"
+                                                        refreshData()
+                                                    }
+                                                }) { Text("En Route") }
+                                            }
                                             if (app.status == "CONFIRMED" || app.status == "EN_ROUTE") {
                                                 Button(onClick = {
                                                     scope.launch {
                                                         try {
                                                             val gps = locationHelper.fetchVerifiedGpsOrFallback()
                                                             val res = ApiClient.api.checkIn(CheckInReq(app.shiftId, gps.lat, gps.lng, gps.isMock, "OTP", otpCheckInInput))
-                                                            statusBanner = "Checked In at ${res.distanceM}m from venue!"
+                                                            statusBanner = "Checked In at ${res.distanceM}m!"
                                                             refreshData()
                                                         } catch (e: Exception) { statusBanner = e.message ?: "Check-in failed" }
                                                     }
-                                                }) { Text("Check In") }
+                                                }) { Text("OTP In") }
+                                                FilledTonalButton(onClick = { qrScanShiftId = app.shiftId; qrScanIsCheckout = false }) { Text("Scan QR") }
                                             }
                                             if (app.status == "CHECKED_IN") {
                                                 Button(onClick = {
@@ -215,7 +279,22 @@ fun PartShiftApp() {
                                                             refreshData()
                                                         } catch (e: Exception) { statusBanner = e.message ?: "Check-out failed" }
                                                     }
-                                                }) { Text("Check Out") }
+                                                }) { Text("OTP Out") }
+                                                FilledTonalButton(onClick = { qrScanShiftId = app.shiftId; qrScanIsCheckout = true }) { Text("Scan Out") }
+                                            }
+                                            if (app.status == "SETTLED") {
+                                                OutlinedButton(onClick = {
+                                                    scope.launch {
+                                                        ApiClient.api.submitReview(app.id, mapOf("rating" to 5, "comment" to "Great team!"))
+                                                        statusBanner = "Rated business 5 stars!"
+                                                    }
+                                                }) { Text("Rate 5★") }
+                                                TextButton(onClick = {
+                                                    scope.launch {
+                                                        ApiClient.api.raiseDispute(mapOf("applicationId" to app.id, "category" to "ATTENDANCE_MISMATCH", "description" to "Review requested via mobile"))
+                                                        statusBanner = "Dispute ticket filed!"
+                                                    }
+                                                }) { Text("Dispute") }
                                             }
                                         }
                                     }
@@ -254,25 +333,41 @@ fun PartShiftApp() {
                         }
                     }
                     3 -> {
-                        Text("Universal 18+ Worker KYC & Profile", fontWeight = FontWeight.Bold)
+                        Text("Universal 18+ KYC & Availability", fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         Text("Status: ${workerMe?.kycStatus} • Verified Badge: ${workerMe?.verifiedBadge}")
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(value = aadhaarInput, onValueChange = { aadhaarInput = it }, label = { Text("Aadhaar / PAN Number") }, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
-                        Button(onClick = {
-                            scope.launch {
-                                try {
-                                    ApiClient.api.submitKyc(KycSubmitReq("AADHAAR", aadhaarInput, "2001-06-15"))
-                                    statusBanner = "KYC + Live Selfie submitted for Admin OCR verification!"
-                                    refreshData()
-                                } catch (e: Exception) { statusBanner = e.message ?: "KYC error" }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { showSelfieDialog = true }) {
+                                Text(if (selfieUploadedUrl != null) "Selfie Captured ✓" else "Live Selfie Liveness")
                             }
-                        }) { Text("Submit e-KYC & Selfie Liveness") }
+                            Button(onClick = {
+                                scope.launch {
+                                    try {
+                                        ApiClient.api.submitKyc(KycSubmitReq("AADHAAR", aadhaarInput, "2001-06-15", selfieImageUrl = selfieUploadedUrl))
+                                        statusBanner = "KYC + Live Selfie submitted!"
+                                        refreshData()
+                                    } catch (e: Exception) { statusBanner = e.message ?: "KYC error" }
+                                }
+                            }) { Text("Submit e-KYC") }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Available on Weekends (Sat–Sun)")
+                            Switch(checked = weekendAvailable, onCheckedChange = { checked ->
+                                weekendAvailable = checked
+                                scope.launch {
+                                    val avail = if (checked) mapOf("sat" to listOf("08:00-23:00"), "sun" to listOf("08:00-23:00")) else emptyMap()
+                                    ApiClient.api.updateWorkerMe(mapOf("availability" to avail))
+                                    statusBanner = "Availability updated!"
+                                }
+                            })
+                        }
                     }
                 }
             } else {
-                // Business On-Site Manager View
                 Text("Live Roster & On-Site Attendance", fontWeight = FontWeight.Bold)
                 managerToken?.let { tok ->
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -296,6 +391,18 @@ fun PartShiftApp() {
                                             statusBanner = "Urgent backup alert sent to standby pool!"
                                         }
                                     }) { Text("Request Backup") }
+                                }
+                                sh.applications?.filter { it.status == "CHECKED_OUT" }?.forEach { app ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${app.worker?.fullName ?: "Worker"} checked out", style = MaterialTheme.typography.bodySmall)
+                                        Button(onClick = {
+                                            scope.launch {
+                                                ApiClient.api.approveAttendance(app.id, mapOf("overtimeMinutes" to 0))
+                                                statusBanner = "Approved ${app.worker?.fullName}'s hours!"
+                                                refreshData()
+                                            }
+                                        }) { Text("Approve Hours") }
+                                    }
                                 }
                             }
                         }

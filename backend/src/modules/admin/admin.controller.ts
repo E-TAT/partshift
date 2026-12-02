@@ -1,8 +1,9 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
 import { AiClientService } from '../../integrations/ai-client.service';
 import { AdaptersService } from '../../integrations/adapters.service';
+import { SchedulerService } from '../scheduler/scheduler.service';
 
 @Controller('admin')
 @UseGuards(JwtAuthGuard)
@@ -11,12 +12,13 @@ export class AdminController {
     private prisma: PrismaService,
     private aiClient: AiClientService,
     private adapters: AdaptersService,
+    private scheduler: SchedulerService,
   ) {}
 
   @Get('overview')
   @Roles('ADMIN')
   async getOverview(@Query('city') city?: string) {
-    const [kycQueue, disputes, pricingRules, cities, categories, flaggedShifts, ledger] =
+    const [kycQueue, disputes, pricingRules, cities, categories, flaggedShifts, ledger, users] =
       await Promise.all([
         this.prisma.kycSubmission.findMany({
           include: { user: { select: { id: true, phone: true, role: true, workerProfile: true, businessProfile: true } } },
@@ -42,6 +44,18 @@ export class AdminController {
           include: { business: true, venue: true },
         }),
         this.prisma.ledgerAccount.findMany(),
+        this.prisma.user.findMany({
+          select: {
+            id: true,
+            phone: true,
+            role: true,
+            status: true,
+            workerProfile: { select: { fullName: true, reliabilityScore: true, strikesCount: true, verifiedBadge: true } },
+            businessProfile: { select: { companyName: true, kycStatus: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 40,
+        }),
       ]);
 
     const surgeForecast = await this.aiClient.getSurgeForecast(city || 'Bengaluru');
@@ -54,8 +68,27 @@ export class AdminController {
       categories,
       flaggedShifts,
       ledgerSummary: ledger,
+      users,
       surgeForecast,
     };
+  }
+
+  @Post('scheduler/run')
+  @Roles('ADMIN')
+  async triggerScheduler() {
+    return this.scheduler.runCycle();
+  }
+
+  @Patch('users/:userId/status')
+  @Roles('ADMIN')
+  async updateUserStatus(
+    @Param('userId') userId: string,
+    @Body() body: { status: 'ACTIVE' | 'SUSPENDED' | 'BANNED' },
+  ) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { status: body.status },
+    });
   }
 
   @Post('kyc/:id/decision')

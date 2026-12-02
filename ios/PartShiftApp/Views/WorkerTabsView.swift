@@ -10,40 +10,100 @@ struct WorkerTabsView: View {
     @State private var wallet: WalletDto?
     @State private var showMap = false
     @State private var instantOnly = false
+    @State private var radiusKm: Double = 30
+    @State private var minPay: Double = 0
+    @State private var selectedMapShift: ShiftDto?
+
     @State private var otpInput = ""
+    @State private var qrScanTarget: (shiftId: String, isCheckout: Bool)?
+    @State private var showSelfieSheet = false
+    @State private var selfieUploadedUrl: String?
+    @State private var weekendAvailable = true
+
     @State private var upiInput = ""
     @State private var aadhaarInput = "987654321234"
     @State private var banner = ""
 
     var body: some View {
         TabView {
-            // 1. Shift Feed (List + MapKit)
+            // 1. Shift Feed (List + Interactive MapKit + Smart Filters)
             NavigationStack {
                 VStack {
                     if !banner.isEmpty {
                         Text(banner).font(.caption).padding(8).frame(maxWidth: .infinity).background(Color.indigo.opacity(0.1))
                     }
                     HStack {
-                        Toggle("Instant Book", isOn: $instantOnly)
+                        Menu("\(Int(radiusKm))km") {
+                            Button("10 km") { radiusKm = 10; Task { await loadAll() } }
+                            Button("30 km") { radiusKm = 30; Task { await loadAll() } }
+                            Button("50 km") { radiusKm = 50; Task { await loadAll() } }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Menu(minPay > 0 ? "₹\(Int(minPay))+" : "Any Pay") {
+                            Button("Any Pay") { minPay = 0; Task { await loadAll() } }
+                            Button("₹180+/hr") { minPay = 180; Task { await loadAll() } }
+                            Button("₹220+/hr") { minPay = 220; Task { await loadAll() } }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Toggle("Instant", isOn: $instantOnly)
+                            .labelsHidden()
                             .onChange(of: instantOnly) { _, _ in Task { await loadAll() } }
+                        Text("Instant").font(.caption)
+
+                        Spacer()
                         Picker("View", selection: $showMap) {
                             Text("List").tag(false)
                             Text("Map").tag(true)
                         }
                         .pickerStyle(.segmented)
-                        .frame(width: 140)
+                        .frame(width: 120)
                     }
                     .padding(.horizontal)
 
                     if showMap {
-                        Map {
-                            ForEach(feed) { shift in
-                                if let v = shift.venue {
-                                    Marker("\(shift.roleName) ₹\(Int(shift.payRate))", coordinate: CLLocationCoordinate2D(latitude: v.lat, longitude: v.lng))
+                        ZStack(alignment: .bottom) {
+                            Map {
+                                ForEach(feed) { shift in
+                                    if let v = shift.venue {
+                                        Annotation("\(shift.roleName) ₹\(Int(shift.payRate))", coordinate: CLLocationCoordinate2D(latitude: v.lat, longitude: v.lng)) {
+                                            Button {
+                                                selectedMapShift = shift
+                                            } label: {
+                                                Text("₹\(Int(shift.payRate))")
+                                                    .font(.caption.bold())
+                                                    .padding(6)
+                                                    .background(Color.indigo)
+                                                    .foregroundStyle(.white)
+                                                    .clipShape(Capsule())
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                            if let sel = selectedMapShift {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(sel.title).font(.headline)
+                                    Text("\(sel.venue?.name ?? "") • ₹\(Int(sel.payRate))/hr").font(.caption)
+                                    Button(sel.instantBook ? "Instant Book" : "1-Tap Apply") {
+                                        Task {
+                                            _ = try? await api.applyToShift(shiftId: sel.id)
+                                            selectedMapShift = nil
+                                            await loadAll()
+                                        }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                }
+                                .padding()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.regularMaterial)
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .padding()
+                            }
                         }
-                        .frame(maxHeight: .infinity)
                     } else {
                         List(feed) { shift in
                             VStack(alignment: .leading, spacing: 6) {
@@ -79,7 +139,7 @@ struct WorkerTabsView: View {
             }
             .tabItem { Label("Feed", systemImage: "briefcase.fill") }
 
-            // 2. My Shifts & Geofenced Check-In
+            // 2. My Shifts & Geofenced QR / OTP Check-In
             NavigationStack {
                 VStack(spacing: 12) {
                     TextField("Enter 4-Digit Manager OTP", text: $otpInput)
@@ -91,33 +151,85 @@ struct WorkerTabsView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(app.shift?.title ?? "Shift").font(.headline)
                             Text("Status: \(app.status)").font(.caption)
-                            if app.status == "CONFIRMED" || app.status == "EN_ROUTE" {
-                                Button("Geofenced Check-In (<=100m)") {
-                                    Task {
-                                        do {
-                                            let res = try await api.checkIn(shiftId: app.shiftId, lat: location.lat, lng: location.lng, method: "OTP", proof: otpInput)
-                                            banner = "Checked in at \(res.distanceM)m from venue!"
+                            HStack {
+                                if app.status == "SHORTLISTED" || app.status == "CONFIRMED" {
+                                    Button("En Route") {
+                                        Task {
+                                            _ = try? await api.confirmLockIn(shiftId: app.shiftId, enRoute: true)
+                                            banner = "Marked En Route!"
                                             await loadAll()
-                                        } catch { banner = error.localizedDescription }
+                                        }
                                     }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
                                 }
-                                .buttonStyle(.borderedProminent)
-                            } else if app.status == "CHECKED_IN" {
-                                Button("Geofenced Check-Out") {
-                                    Task {
-                                        do {
-                                            let res = try await api.checkOut(shiftId: app.shiftId, lat: location.lat, lng: location.lng, method: "OTP", proof: otpInput)
-                                            banner = "Checked out (\(res.distanceM)m)"
-                                            await loadAll()
-                                        } catch { banner = error.localizedDescription }
+                                if app.status == "CONFIRMED" || app.status == "EN_ROUTE" {
+                                    Button("OTP In") {
+                                        Task {
+                                            do {
+                                                let res = try await api.checkIn(shiftId: app.shiftId, lat: location.lat, lng: location.lng, method: "OTP", proof: otpInput)
+                                                banner = "Checked in at \(res.distanceM)m!"
+                                                await loadAll()
+                                            } catch { banner = error.localizedDescription }
+                                        }
                                     }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+
+                                    Button("Scan QR") {
+                                        qrScanTarget = (app.shiftId, false)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                } else if app.status == "CHECKED_IN" {
+                                    Button("OTP Out") {
+                                        Task {
+                                            do {
+                                                let res = try await api.checkOut(shiftId: app.shiftId, lat: location.lat, lng: location.lng, method: "OTP", proof: otpInput)
+                                                banner = "Checked out (\(res.distanceM)m)"
+                                                await loadAll()
+                                            } catch { banner = error.localizedDescription }
+                                        }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+
+                                    Button("Scan Out") {
+                                        qrScanTarget = (app.shiftId, true)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                } else if app.status == "SETTLED" {
+                                    Button("Rate 5★") {
+                                        Task {
+                                            try? await api.submitReview(applicationId: app.id, rating: 5, comment: "Great shift!")
+                                            banner = "Submitted 5-star review!"
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
                                 }
-                                .buttonStyle(.bordered)
                             }
                         }
                     }
                 }
                 .navigationTitle("My Shifts")
+                .sheet(isPresented: Binding(get: { qrScanTarget != nil }, set: { if !$0 { qrScanTarget = nil } })) {
+                    if let target = qrScanTarget {
+                        QRScannerSheet { payload in
+                            qrScanTarget = nil
+                            Task {
+                                do {
+                                    let res = target.isCheckout
+                                        ? try await api.checkOut(shiftId: target.shiftId, lat: location.lat, lng: location.lng, method: "QR", proof: payload)
+                                        : try await api.checkIn(shiftId: target.shiftId, lat: location.lat, lng: location.lng, method: "QR", proof: payload)
+                                    banner = "QR verified at \(res.distanceM)m!"
+                                    await loadAll()
+                                } catch { banner = error.localizedDescription }
+                            }
+                        }
+                    }
+                }
             }
             .tabItem { Label("Check-In", systemImage: "qrcode.viewfinder") }
 
@@ -152,7 +264,7 @@ struct WorkerTabsView: View {
             }
             .tabItem { Label("Wallet", systemImage: "indianrupeesign.circle.fill") }
 
-            // 4. Universal 18+ KYC & Profile
+            // 4. Universal 18+ KYC & Availability
             NavigationStack {
                 Form {
                     Section("Verification Status") {
@@ -161,13 +273,25 @@ struct WorkerTabsView: View {
                     }
                     Section("Aadhaar / PAN + Live Selfie") {
                         TextField("Aadhaar Number", text: $aadhaarInput)
+                        Button(selfieUploadedUrl != nil ? "Selfie Captured ✓" : "Capture Live Selfie (Vision)") {
+                            showSelfieSheet = true
+                        }
                         Button("Submit e-KYC & Selfie Liveness") {
                             Task {
-                                try? await api.submitKyc(docType: "AADHAAR", docNumber: aadhaarInput, dob: "2001-06-15")
+                                try? await api.submitKyc(docType: "AADHAAR", docNumber: aadhaarInput, dob: "2001-06-15", selfieUrl: selfieUploadedUrl)
                                 banner = "KYC submitted for verification!"
                                 await loadAll()
                             }
                         }
+                    }
+                    Section("Weekly Availability") {
+                        Toggle("Available Sat–Sun", isOn: $weekendAvailable)
+                            .onChange(of: weekendAvailable) { _, val in
+                                Task {
+                                    let avail = val ? ["sat": ["08:00-23:00"], "sun": ["08:00-23:00"]] : [:]
+                                    try? await api.updateWorkerAvailability(availability: avail)
+                                }
+                            }
                     }
                     Section {
                         Button("Sign Out", role: .destructive) {
@@ -176,6 +300,16 @@ struct WorkerTabsView: View {
                     }
                 }
                 .navigationTitle("KYC & Profile")
+                .sheet(isPresented: $showSelfieSheet) {
+                    SelfieLivenessSheet { b64 in
+                        Task {
+                            if let url = try? await api.uploadKycImage(side: "selfie", base64Data: b64) {
+                                selfieUploadedUrl = url
+                                banner = "Selfie uploaded securely!"
+                            }
+                        }
+                    }
+                }
             }
             .tabItem { Label("KYC", systemImage: "checkmark.shield.fill") }
         }
@@ -184,7 +318,7 @@ struct WorkerTabsView: View {
 
     private func loadAll() async {
         do {
-            async let f = api.fetchShiftFeed(lat: location.lat, lng: location.lng, instantOnly: instantOnly)
+            async let f = api.fetchShiftFeed(lat: location.lat, lng: location.lng, radiusKm: radiusKm, minPay: minPay, instantOnly: instantOnly)
             async let me = api.fetchWorkerMe()
             async let wal = api.fetchWallet()
             feed = try await f

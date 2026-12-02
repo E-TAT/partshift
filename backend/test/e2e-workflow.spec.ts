@@ -235,6 +235,44 @@ describe('PartShift End-to-End Lifecycle', () => {
     expect(settleRes.body.payment.status).toBe('SETTLED');
     expect(settleRes.body.payment.grossWageAmount).toBe(1250);
 
+    // Phase 2: Printable GST Invoice HTML & Worker Payout Receipt
+    const invHtmlRes = await request(app.getHttpServer())
+      .get(`/api/v1/payments/invoices/${settleRes.body.payment.id}/html`)
+      .set('Authorization', `Bearer ${bizToken}`)
+      .expect(200);
+    expect(invHtmlRes.body.html).toContain('GST Tax Invoice');
+
+    const rcptRes = await request(app.getHttpServer())
+      .get(`/api/v1/payments/receipts/${appId}`)
+      .set('Authorization', `Bearer ${workerToken}`)
+      .expect(200);
+    expect(rcptRes.body.netWageInr).toBe(1250);
+
+    // Phase 2: Secure KYC Media Upload & Role-Enforced Retrieval + Admin Scheduler
+    const dummyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const upRes = await request(app.getHttpServer())
+      .post('/api/v1/storage/kyc-upload')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .send({ side: 'selfie', base64Data: dummyPng })
+      .expect(201);
+    expect(upRes.body.fileUrl).toContain('/api/v1/storage/kyc/');
+
+    await request(app.getHttpServer())
+      .get(upRes.body.fileUrl)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get(upRes.body.fileUrl)
+      .set('Authorization', `Bearer ${bizToken}`)
+      .expect(403);
+
+    const schedRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/scheduler/run')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(201);
+    expect(schedRes.body.ok).toBe(true);
+
     // Worker wallet credited
     const walletRes = await request(app.getHttpServer())
       .get('/api/v1/workers/me/wallet')

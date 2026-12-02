@@ -36,6 +36,20 @@ export class ShiftsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('templates')
+  @Roles('BUSINESS')
+  async listTemplates(@CurrentUser() user: AuthUser) {
+    const biz = await this.prisma.businessProfile.findUnique({ where: { userId: user.userId } });
+    if (!biz) throw new NotFoundException('Business not found');
+    return this.prisma.shift.findMany({
+      where: { businessId: biz.id, templateName: { not: null } },
+      include: { venue: true, category: true },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('feed')
   async getFeed(
     @CurrentUser() user: AuthUser,
@@ -44,6 +58,7 @@ export class ShiftsController {
     @Query('radiusKm') radiusStr?: string,
     @Query('category') categorySlug?: string,
     @Query('minPay') minPayStr?: string,
+    @Query('maxHours') maxHoursStr?: string,
     @Query('instantBook') instantBookStr?: string,
   ) {
     const worker = await this.prisma.workerProfile.findUnique({ where: { userId: user.userId } });
@@ -51,6 +66,7 @@ export class ShiftsController {
     const lng = lngStr ? parseFloat(lngStr) : worker?.homeLng ?? 77.5946;
     const radiusKm = radiusStr ? parseFloat(radiusStr) : 30;
     const minPay = minPayStr ? parseFloat(minPayStr) : 0;
+    const maxHours = maxHoursStr ? parseFloat(maxHoursStr) : 24;
     const instantOnly = instantBookStr === 'true';
 
     const shifts = await this.prisma.shift.findMany({
@@ -75,6 +91,7 @@ export class ShiftsController {
     const enriched = await Promise.all(
       shifts.map(async (shift) => {
         const distanceMeters = haversineDistanceMeters(lat, lng, shift.venue.lat, shift.venue.lng);
+        const durationHours = Math.round(((shift.endAt.getTime() - shift.startAt.getTime()) / (1000 * 3600)) * 10) / 10;
         const rank = await this.aiClient.rankCandidate({
           workerId: worker?.id || user.userId,
           distanceMeters,
@@ -86,6 +103,7 @@ export class ShiftsController {
         });
         return {
           ...shift,
+          durationHours,
           distanceKm: Math.round((distanceMeters / 1000) * 10) / 10,
           matchScore: rank.matchScore,
           myApplication: Array.isArray(shift.applications) ? shift.applications[0] || null : null,
@@ -94,7 +112,7 @@ export class ShiftsController {
     );
 
     return enriched
-      .filter((s) => s.distanceKm <= radiusKm)
+      .filter((s) => s.distanceKm <= radiusKm && s.durationHours <= maxHours)
       .sort((a, b) => b.matchScore - a.matchScore);
   }
 

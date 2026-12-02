@@ -7,6 +7,8 @@ import { ShiftsController } from './modules/shifts/shifts.controller';
 import { AttendanceController } from './modules/attendance/attendance.controller';
 import { PaymentsController } from './modules/payments/payments.controller';
 import { AdminController } from './modules/admin/admin.controller';
+import { StorageController } from './modules/storage/storage.controller';
+import { SchedulerService } from './modules/scheduler/scheduler.service';
 import { AiClientService } from './integrations/ai-client.service';
 import { AdaptersService } from './integrations/adapters.service';
 import { RealtimeGateway } from './realtime/realtime.gateway';
@@ -30,7 +32,8 @@ export class HealthController {
     AttendanceController,
     PaymentsController,
     AdminController,
+    StorageController,
   ],
-  providers: [AiClientService, AdaptersService, RealtimeGateway],
+  providers: [AiClientService, AdaptersService, RealtimeGateway, SchedulerService],
 })
 export class AppModule {}

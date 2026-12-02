@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
 import { QRCodeSVG } from 'qrcode.react';
-import { apiFetch, logout, WS_URL } from '@/lib/api';
+import { apiFetch, API_URL, logout, WS_URL } from '@/lib/api';
 import {
   Building2,
   Plus,
@@ -17,12 +17,15 @@ import {
   MapPin,
   LogOut,
   Users,
+  FileText,
+  Star,
 } from 'lucide-react';
 
 export default function BusinessDashboard() {
   const router = useRouter();
   const [business, setBusiness] = useState<any>(null);
   const [shifts, setShifts] = useState<any[]>([]);
+  const [templates, setTemplates] = useState<any[]>([]);
   const [analytics, setAnalytics] = useState<any>(null);
   const [catalog, setCatalog] = useState<{ cities: any[]; categories: any[] }>({ cities: [], categories: [] });
   const [selectedShiftId, setSelectedShiftId] = useState<string>('');
@@ -41,26 +44,38 @@ export default function BusinessDashboard() {
   const [payRate, setPayRate] = useState(210);
   const [instantBook, setInstantBook] = useState(true);
   const [isSurge, setIsSurge] = useState(false);
+  const [templateName, setTemplateName] = useState('');
 
-  // Venue form state
+  // Overtime approval state keyed by appId
+  const [overtimeMap, setOvertimeMap] = useState<Record<string, { minutes: string; reason: string }>>({});
+  // Two-way rating modal
+  const [ratingApp, setRatingApp] = useState<any>(null);
+  const [ratingStars, setRatingStars] = useState(5);
+  const [ratingComment, setRatingComment] = useState('Punctual and professional.');
+
+  // Venue & GST KYC state
   const [vName, setVName] = useState('');
   const [vAddr, setVAddr] = useState('');
   const [vLat, setVLat] = useState('12.9352');
   const [vLng, setVLng] = useState('77.6245');
   const [vRadius, setVRadius] = useState('100');
+  const [gstinInput, setGstinInput] = useState('');
 
   async function loadAll() {
     try {
-      const [biz, sh, an, cat] = await Promise.all([
+      const [biz, sh, tpls, an, cat] = await Promise.all([
         apiFetch('/businesses/me'),
         apiFetch('/shifts'),
+        apiFetch('/shifts/templates'),
         apiFetch('/businesses/me/analytics'),
         apiFetch('/shifts/catalog'),
       ]);
       setBusiness(biz);
       setShifts(sh);
+      setTemplates(tpls);
       setAnalytics(an);
       setCatalog(cat);
+      if (!gstinInput && biz.gstin) setGstinInput(biz.gstin);
       if (!venueId && biz.venues?.length > 0) setVenueId(biz.venues[0].id);
       if (!categoryId && cat.categories?.length > 0) setCategoryId(cat.categories[0].id);
       if (!selectedShiftId && sh.length > 0) setSelectedShiftId(sh[0].id);
@@ -81,10 +96,26 @@ export default function BusinessDashboard() {
     socket.on('worker_checked_in', loadAll);
     socket.on('worker_checked_out', loadAll);
     socket.on('shift_settled', loadAll);
+    socket.on('no_show_alert', loadAll);
     return () => {
       socket.disconnect();
     };
   }, [selectedShiftId]);
+
+  function applyTemplate(tplId: string) {
+    const t = templates.find((item) => item.id === tplId);
+    if (!t) return;
+    setTitle(t.title);
+    setRoleName(t.roleName);
+    setDescription(t.description);
+    setHeadcount(t.requiredHeadcount);
+    setPayRate(t.payRate);
+    setInstantBook(t.instantBook);
+    setIsSurge(t.isSurge);
+    if (t.venueId) setVenueId(t.venueId);
+    if (t.categoryId) setCategoryId(t.categoryId);
+    setStatusMsg(`Loaded template "${t.templateName}"`);
+  }
 
   async function handleCreateShift(e: React.FormEvent) {
     e.preventDefault();
@@ -107,8 +138,10 @@ export default function BusinessDashboard() {
           payRate: Number(payRate),
           instantBook,
           isSurge,
+          ...(templateName.trim() ? { templateName: templateName.trim() } : {}),
         }),
       });
+      setTemplateName('');
       setStatusMsg('Shift published & passed AI Trust screening!');
       await loadAll();
     } catch (err: any) {
@@ -141,12 +174,19 @@ export default function BusinessDashboard() {
     setTokenInfo(tok);
   }
 
-  async function handleApproveHours(appId: string) {
-    await apiFetch(`/attendance/${appId}/approve`, {
+  async function handleApproveHours(app: any) {
+    const ot = overtimeMap[app.id] || { minutes: '0', reason: '' };
+    const otMins = Math.max(0, Number(ot.minutes || 0));
+    const baseMins = app.attendance?.approvedMinutes || 360;
+    await apiFetch(`/attendance/${app.id}/approve`, {
       method: 'POST',
-      body: JSON.stringify({ overtimeMinutes: 0 }),
+      body: JSON.stringify({
+        overtimeMinutes: otMins,
+        approvedMinutes: baseMins + otMins,
+        overtimeReason: ot.reason || undefined,
+      }),
     });
-    setStatusMsg('Attendance hours approved!');
+    setStatusMsg(`Approved hours (+${otMins}m overtime)!`);
     await loadAll();
   }
 
@@ -158,6 +198,28 @@ export default function BusinessDashboard() {
     } catch (err: any) {
       setStatusMsg(err.message);
     }
+  }
+
+  async function handlePrintInvoice(paymentId: string) {
+    const res = await apiFetch<{ html: string }>(`/payments/invoices/${paymentId}/html`);
+    const win = window.open('', '_blank', 'width=800,height=680');
+    if (win) {
+      win.document.write(res.html);
+      win.document.close();
+      win.print();
+    }
+  }
+
+  async function handleSubmitRating(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ratingApp) return;
+    await apiFetch(`/payments/applications/${ratingApp.id}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ rating: ratingStars, comment: ratingComment, tags: ['Punctual'] }),
+    });
+    setRatingApp(null);
+    setStatusMsg('Worker rating submitted & Reliability Score updated!');
+    await loadAll();
   }
 
   async function handleCreateVenue(e: React.FormEvent) {
@@ -179,6 +241,20 @@ export default function BusinessDashboard() {
     await loadAll();
   }
 
+  async function handleSubmitGstKyc(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await apiFetch('/businesses/me/kyc', {
+        method: 'POST',
+        body: JSON.stringify({ gstin: gstinInput }),
+      });
+      setStatusMsg('Business GST KYC submitted to Admin verification queue!');
+      await loadAll();
+    } catch (err: any) {
+      setStatusMsg(err.message);
+    }
+  }
+
   const activeShift = shifts.find((s) => s.id === selectedShiftId) || shifts[0];
 
   return (
@@ -197,7 +273,9 @@ export default function BusinessDashboard() {
                 </span>
               )}
             </div>
-            <div className="text-xs text-slate-500">GSTIN: {business?.gstin || 'Pending'}</div>
+            <div className="text-xs text-slate-500">
+              GSTIN: {business?.gstin || 'Pending'} • KYC: {business?.kycStatus}
+            </div>
           </div>
         </div>
 
@@ -235,11 +313,10 @@ export default function BusinessDashboard() {
 
         {tab === 'shifts' && (
           <div className="grid lg:grid-cols-12 gap-6">
-            {/* Left: Fast Shift Poster */}
             <div className="lg:col-span-4 space-y-6">
               <form
                 onSubmit={handleCreateShift}
-                className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm"
+                className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5 shadow-sm"
               >
                 <div className="flex items-center justify-between">
                   <h2 className="font-bold text-lg flex items-center gap-2">
@@ -249,6 +326,23 @@ export default function BusinessDashboard() {
                     Free Posting
                   </span>
                 </div>
+
+                {templates.length > 0 && (
+                  <select
+                    onChange={(e) => applyTemplate(e.target.value)}
+                    defaultValue=""
+                    className="w-full px-3 py-2 border rounded-xl text-xs bg-slate-50"
+                  >
+                    <option value="" disabled>
+                      Load Saved Template...
+                    </option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.templateName} ({t.requiredHeadcount} staff • ₹{t.payRate}/hr)
+                      </option>
+                    ))}
+                  </select>
+                )}
 
                 <div>
                   <label className="text-xs font-semibold text-slate-500">Shift Title</label>
@@ -320,21 +414,19 @@ export default function BusinessDashboard() {
                     className="w-full mt-1 px-3 py-2 border rounded-xl text-sm"
                   />
                 </div>
+                <input
+                  value={templateName}
+                  onChange={(e) => setTemplateName(e.target.value)}
+                  placeholder="Optional: Save as template name"
+                  className="w-full px-3 py-1.5 border rounded-xl text-xs"
+                />
                 <div className="flex items-center justify-between text-sm">
                   <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={instantBook}
-                      onChange={(e) => setInstantBook(e.target.checked)}
-                    />
+                    <input type="checkbox" checked={instantBook} onChange={(e) => setInstantBook(e.target.checked)} />
                     Instant Book
                   </label>
                   <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={isSurge}
-                      onChange={(e) => setIsSurge(e.target.checked)}
-                    />
+                    <input type="checkbox" checked={isSurge} onChange={(e) => setIsSurge(e.target.checked)} />
                     Weekend Surge
                   </label>
                 </div>
@@ -357,9 +449,7 @@ export default function BusinessDashboard() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-sm">{s.title}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 font-medium">
-                        {s.status}
-                      </span>
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 font-medium">{s.status}</span>
                     </div>
                     <div className="text-xs text-slate-500 mt-1 flex justify-between">
                       <span>
@@ -380,7 +470,6 @@ export default function BusinessDashboard() {
               </div>
             </div>
 
-            {/* Right: Live Roster, QR/OTP Kiosk, Split Settlement */}
             <div className="lg:col-span-8 space-y-6">
               {activeShift && (
                 <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-sm">
@@ -411,6 +500,14 @@ export default function BusinessDashboard() {
                       >
                         <CreditCard className="w-4 h-4" /> Settle Split Payout
                       </button>
+                      {activeShift.payments?.[0] && (
+                        <button
+                          onClick={() => handlePrintInvoice(activeShift.payments[0].id)}
+                          className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          <FileText className="w-4 h-4" /> GST Invoice
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -420,9 +517,7 @@ export default function BusinessDashboard() {
                         <div className="text-xs uppercase tracking-wider text-indigo-300 font-semibold">
                           On-Site Attendance Kiosk (Rotates every 60s)
                         </div>
-                        <div className="text-3xl font-mono font-bold tracking-widest">
-                          OTP: {tokenInfo.otp}
-                        </div>
+                        <div className="text-3xl font-mono font-bold tracking-widest">OTP: {tokenInfo.otp}</div>
                         <div className="text-xs text-slate-400">
                           Valid for {tokenInfo.expiresInSeconds}s • Requires GPS within {tokenInfo.geofenceRadiusM}m
                         </div>
@@ -462,7 +557,7 @@ export default function BusinessDashboard() {
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {app.status === 'APPLIED' && (
                               <>
                                 <button
@@ -486,11 +581,45 @@ export default function BusinessDashboard() {
                               </>
                             )}
                             {app.status === 'CHECKED_OUT' && (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  placeholder="OT min"
+                                  value={overtimeMap[app.id]?.minutes || ''}
+                                  onChange={(e) =>
+                                    setOvertimeMap({
+                                      ...overtimeMap,
+                                      [app.id]: { minutes: e.target.value, reason: overtimeMap[app.id]?.reason || '' },
+                                    })
+                                  }
+                                  className="w-20 px-2 py-1 border rounded-lg text-xs"
+                                />
+                                <input
+                                  placeholder="OT reason"
+                                  value={overtimeMap[app.id]?.reason || ''}
+                                  onChange={(e) =>
+                                    setOvertimeMap({
+                                      ...overtimeMap,
+                                      [app.id]: { minutes: overtimeMap[app.id]?.minutes || '0', reason: e.target.value },
+                                    })
+                                  }
+                                  className="w-28 px-2 py-1 border rounded-lg text-xs"
+                                />
+                                <button
+                                  onClick={() => handleApproveHours(app)}
+                                  className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium flex items-center gap-1"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                                </button>
+                              </div>
+                            )}
+                            {app.status === 'SETTLED' && (
                               <button
-                                onClick={() => handleApproveHours(app.id)}
-                                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium flex items-center gap-1"
+                                onClick={() => setRatingApp(app)}
+                                className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium flex items-center gap-1"
                               >
-                                <CheckCircle2 className="w-3.5 h-3.5" /> Approve Hours
+                                <Star className="w-3.5 h-3.5" /> Rate Worker
                               </button>
                             )}
                           </div>
@@ -530,43 +659,44 @@ export default function BusinessDashboard() {
                 required
               />
               <div className="grid grid-cols-3 gap-2">
-                <input
-                  placeholder="Lat"
-                  value={vLat}
-                  onChange={(e) => setVLat(e.target.value)}
-                  className="px-3 py-2 border rounded-xl text-sm"
-                />
-                <input
-                  placeholder="Lng"
-                  value={vLng}
-                  onChange={(e) => setVLng(e.target.value)}
-                  className="px-3 py-2 border rounded-xl text-sm"
-                />
-                <input
-                  placeholder="Radius (m)"
-                  value={vRadius}
-                  onChange={(e) => setVRadius(e.target.value)}
-                  className="px-3 py-2 border rounded-xl text-sm"
-                />
+                <input value={vLat} onChange={(e) => setVLat(e.target.value)} className="px-3 py-2 border rounded-xl text-sm" />
+                <input value={vLng} onChange={(e) => setVLng(e.target.value)} className="px-3 py-2 border rounded-xl text-sm" />
+                <input value={vRadius} onChange={(e) => setVRadius(e.target.value)} className="px-3 py-2 border rounded-xl text-sm" />
               </div>
               <button className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">
                 Save Venue
               </button>
             </form>
 
-            <div className="bg-white rounded-2xl border p-6 space-y-3">
-              <h2 className="font-bold text-lg flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-indigo-600" /> Active Venues ({business?.venues?.length || 0})
-              </h2>
-              {business?.venues?.map((v: any) => (
-                <div key={v.id} className="p-3.5 rounded-xl border bg-slate-50">
-                  <div className="font-semibold text-sm">{v.name}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">{v.address}</div>
-                  <div className="text-xs text-indigo-600 mt-1">
-                    GPS ({v.lat}, {v.lng}) • Geofence {v.geofenceRadiusM}m
+            <div className="space-y-6">
+              <form onSubmit={handleSubmitGstKyc} className="bg-white rounded-2xl border p-6 space-y-3">
+                <h2 className="font-bold text-lg">GSTIN & Business Verification</h2>
+                <input
+                  value={gstinInput}
+                  onChange={(e) => setGstinInput(e.target.value)}
+                  placeholder="15-character GSTIN (e.g. 29AABCR1234F1Z5)"
+                  className="w-full px-3 py-2 border rounded-xl text-sm uppercase"
+                  required
+                />
+                <button className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">
+                  Submit GST for Verification
+                </button>
+              </form>
+
+              <div className="bg-white rounded-2xl border p-6 space-y-3">
+                <h2 className="font-bold text-lg flex items-center gap-2">
+                  <Building2 className="w-5 h-5 text-indigo-600" /> Active Venues ({business?.venues?.length || 0})
+                </h2>
+                {business?.venues?.map((v: any) => (
+                  <div key={v.id} className="p-3.5 rounded-xl border bg-slate-50">
+                    <div className="font-semibold text-sm">{v.name}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{v.address}</div>
+                    <div className="text-xs text-indigo-600 mt-1">
+                      GPS ({v.lat}, {v.lng}) • Geofence {v.geofenceRadiusM}m
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -620,13 +750,58 @@ export default function BusinessDashboard() {
                   <span>₹{invoiceModal.payment.totalPaidAmount}</span>
                 </div>
               </div>
-              <button
-                onClick={() => setInvoiceModal(null)}
-                className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
-              >
-                Close
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handlePrintInvoice(invoiceModal.payment.id)}
+                  className="flex-1 py-2.5 rounded-xl border border-indigo-600 text-indigo-700 font-semibold text-sm"
+                >
+                  Print / Save PDF Invoice
+                </button>
+                <button
+                  onClick={() => setInvoiceModal(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
+                >
+                  Close
+                </button>
+              </div>
             </div>
+          </div>
+        )}
+
+        {ratingApp && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+            <form onSubmit={handleSubmitRating} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
+              <h3 className="text-lg font-bold">Rate {ratingApp.worker?.fullName}</h3>
+              <select
+                value={ratingStars}
+                onChange={(e) => setRatingStars(Number(e.target.value))}
+                className="w-full px-3 py-2 border rounded-xl text-sm"
+              >
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={n}>
+                    {n} Stars
+                  </option>
+                ))}
+              </select>
+              <textarea
+                value={ratingComment}
+                onChange={(e) => setRatingComment(e.target.value)}
+                rows={3}
+                className="w-full px-3 py-2 border rounded-xl text-sm"
+              />
+              <div className="flex gap-2">
+                <button className="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">
+                  Submit Review
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRatingApp(null)}
+                  className="px-4 py-2 rounded-xl border text-sm"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </main>

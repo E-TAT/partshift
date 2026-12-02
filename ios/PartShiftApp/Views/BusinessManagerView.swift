@@ -45,6 +45,22 @@ struct BusinessManagerView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                         }
+                        ForEach((shift.applications ?? []).filter { $0.status == "CHECKED_OUT" }) { app in
+                            HStack {
+                                Text("\(app.worker?.fullName ?? "Worker") checked out")
+                                    .font(.caption)
+                                Spacer()
+                                Button("Approve Hours") {
+                                    Task {
+                                        try? await api.approveAttendance(applicationId: app.id, overtimeMinutes: 0)
+                                        banner = "Hours approved!"
+                                        shifts = (try? await api.fetchBusinessShifts()) ?? []
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+                            }
+                        }
                     }
                 }
             }

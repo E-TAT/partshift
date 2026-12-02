@@ -1,6 +1,8 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Patch, Post, UseGuards } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
+import { maskDocNumber } from '../../common/geo.util';
 
 @Controller('businesses')
 @UseGuards(JwtAuthGuard)
@@ -39,6 +41,36 @@ export class BusinessesController {
         ...(body.proTier !== undefined ? { proTier: body.proTier } : {}),
       },
     });
+  }
+
+  @Post('me/kyc')
+  @Roles('BUSINESS')
+  async submitBusinessKyc(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { gstin: string; certImageUrl?: string },
+  ) {
+    const cleanGst = (body.gstin || '').trim().toUpperCase();
+    if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(cleanGst)) {
+      throw new BadRequestException('Valid 15-character Indian GSTIN is required');
+    }
+    const submission = await this.prisma.kycSubmission.create({
+      data: {
+        userId: user.userId,
+        subjectType: 'BUSINESS',
+        docType: 'GST_CERT',
+        maskedNumber: maskDocNumber('GST_CERT', cleanGst),
+        docHash: crypto.createHash('sha256').update(`GST:${cleanGst}`).digest('hex'),
+        frontImageUrl: body.certImageUrl || 'https://sandbox-storage.partshift.local/kyc/gst-cert.jpg',
+        livenessScore: 1.0,
+        faceMatchScore: 1.0,
+        status: 'PENDING_REVIEW',
+      },
+    });
+    await this.prisma.businessProfile.update({
+      where: { userId: user.userId },
+      data: { gstin: cleanGst, kycStatus: 'PENDING_REVIEW' },
+    });
+    return submission;
   }
 
   @Get('me/venues')

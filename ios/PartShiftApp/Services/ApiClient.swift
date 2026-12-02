@@ -121,10 +121,56 @@ final class ApiClient: ObservableObject {
         }
     }
 
-    func fetchShiftFeed(lat: Double, lng: Double, instantOnly: Bool) async throws -> [ShiftDto] {
-        var path = "/shifts/feed?lat=\(lat)&lng=\(lng)&radiusKm=30"
+    func fetchShiftFeed(lat: Double, lng: Double, radiusKm: Double = 30, minPay: Double = 0, instantOnly: Bool) async throws -> [ShiftDto] {
+        var path = "/shifts/feed?lat=\(lat)&lng=\(lng)&radiusKm=\(radiusKm)&minPay=\(minPay)"
         if instantOnly { path += "&instantBook=true" }
         return try await request(path: path)
+    }
+
+    func uploadKycImage(side: String, base64Data: String) async throws -> String {
+        struct UploadRes: Codable { let ok: Bool; let fileUrl: String }
+        let res: UploadRes = try await request(
+            path: "/storage/kyc-upload",
+            method: "POST",
+            body: ["side": side, "base64Data": base64Data, "mimeType": "image/jpeg"]
+        )
+        return res.fileUrl
+    }
+
+    func confirmLockIn(shiftId: String, enRoute: Bool) async throws -> ApplicationDto {
+        try await request(path: "/shifts/\(shiftId)/confirm-lockin", method: "POST", body: ["enRoute": enRoute])
+    }
+
+    func updateWorkerAvailability(availability: [String: [String]]) async throws {
+        let _: [String: String] = try await request(
+            path: "/workers/me",
+            method: "PATCH",
+            body: ["availability": availability]
+        )
+    }
+
+    func submitReview(applicationId: String, rating: Int, comment: String) async throws {
+        let _: [String: String] = try await request(
+            path: "/payments/applications/\(applicationId)/review",
+            method: "POST",
+            body: ["rating": rating, "comment": comment]
+        )
+    }
+
+    func raiseDispute(applicationId: String, category: String, description: String) async throws {
+        let _: [String: String] = try await request(
+            path: "/admin/disputes",
+            method: "POST",
+            body: ["applicationId": applicationId, "category": category, "description": description]
+        )
+    }
+
+    func approveAttendance(applicationId: String, overtimeMinutes: Int) async throws {
+        let _: [String: Bool] = try await request(
+            path: "/attendance/\(applicationId)/approve",
+            method: "POST",
+            body: ["overtimeMinutes": overtimeMinutes]
+        )
     }
 
     func applyToShift(shiftId: String) async throws -> ApplicationDto {
@@ -135,11 +181,13 @@ final class ApiClient: ObservableObject {
         try await request(path: "/workers/me")
     }
 
-    func submitKyc(docType: String, docNumber: String, dob: String) async throws {
+    func submitKyc(docType: String, docNumber: String, dob: String, selfieUrl: String? = nil) async throws {
+        var body: [String: Any] = ["docType": docType, "docNumber": docNumber, "dob": dob]
+        if let selfieUrl = selfieUrl { body["selfieImageUrl"] = selfieUrl }
         let _: [String: String] = try await request(
             path: "/workers/me/kyc",
             method: "POST",
-            body: ["docType": docType, "docNumber": docNumber, "dob": dob]
+            body: body
         )
     }
 

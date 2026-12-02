@@ -28,11 +28,19 @@ struct BizMiniDto: Codable {
     let avgRating: Double
 }
 
+struct WorkerMiniDto: Codable {
+    let id: String
+    let fullName: String
+    let verifiedBadge: Bool
+    let reliabilityScore: Double
+}
+
 struct ApplicationDto: Codable, Identifiable {
     let id: String
     let shiftId: String
     let status: String
     let matchScore: Double?
+    let worker: WorkerMiniDto?
     let shift: ShiftDto?
 }
 
@@ -56,6 +64,7 @@ struct ShiftDto: Codable, Identifiable {
     let venue: VenueDto?
     let business: BizMiniDto?
     let myApplication: ApplicationDto?
+    let applications: [ApplicationDto]?
 }
 
 struct WorkerMeDto: Codable {
