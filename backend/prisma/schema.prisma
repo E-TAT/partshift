@@ -1,0 +1,313 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id           String   @id @default(uuid())
+  phone        String   @unique
+  role         String   @default("WORKER") // WORKER | BUSINESS | ADMIN
+  status       String   @default("ACTIVE") // ACTIVE | SUSPENDED | BANNED
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workerProfile   WorkerProfile?
+  businessProfile BusinessProfile?
+  kycSubmissions  KycSubmission[]
+  ledgerAccounts  LedgerAccount[]
+  notifications   Notification[]
+  reviewsGiven    Review[]         @relation("ReviewsGiven")
+  reviewsReceived Review[]         @relation("ReviewsReceived")
+  disputesRaised  Dispute[]        @relation("DisputesRaised")
+}
+
+model WorkerProfile {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName          String   @default("")
+  dob               String?
+  workStatus        String   @default("STUDENT") // STUDENT | JOB_SEEKER | GIG_FREELANCER
+  skillsJson        String   @default("[]")
+  languagesJson     String   @default("[\"English\",\"Hindi\"]")
+  bio               String   @default("")
+  availabilityJson  String   @default("{}")
+  homeLat           Float?
+  homeLng           Float?
+  kycStatus         String   @default("UNVERIFIED") // UNVERIFIED | PENDING_REVIEW | VERIFIED | REJECTED
+  verifiedBadge     Boolean  @default(false)
+  reliabilityScore  Float    @default(85.0)
+  tier              String   @default("STANDARD") // STANDARD | SILVER | GOLD
+  completedShifts   Int      @default(0)
+  avgRating         Float    @default(5.0)
+  strikesCount      Int      @default(0)
+  upiVpa            String?
+  bankAccountLast4  String?
+  bankIfsc          String?
+  payoutVerified    Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  applications      ShiftApplication[]
+}
+
+model BusinessProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName     String
+  gstin           String?
+  businessType    String   @default("HOSPITALITY")
+  kycStatus       String   @default("UNVERIFIED") // UNVERIFIED | PENDING_REVIEW | VERIFIED | REJECTED
+  proTier         Boolean  @default(false)
+  zeroFeeUntil    DateTime?
+  avgRating       Float    @default(5.0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  venues          Venue[]
+  shifts          Shift[]
+  payments        Payment[]
+}
+
+model Venue {
+  id              String   @id @default(uuid())
+  businessId      String
+  business        BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name            String
+  address         String
+  cityId          String?
+  city            City?    @relation(fields: [cityId], references: [id])
+  lat             Float
+  lng             Float
+  geofenceRadiusM Int      @default(100)
+  createdAt       DateTime @default(now())
+
+  shifts          Shift[]
+}
+
+model KycSubmission {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjectType    String   // WORKER | BUSINESS
+  docType        String   // AADHAAR | PAN | GST_CERT
+  maskedNumber   String
+  docHash        String
+  frontImageUrl  String
+  backImageUrl   String?
+  selfieImageUrl String?
+  ocrPayloadJson String   @default("{}")
+  livenessScore  Float    @default(0.0)
+  faceMatchScore Float    @default(0.0)
+  status         String   @default("PENDING_REVIEW") // PENDING_REVIEW | VERIFIED | REJECTED
+  reviewerNote   String?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  createdAt      DateTime @default(now())
+}
+
+model City {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  state     String
+  lat       Float
+  lng       Float
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  venues          Venue[]
+  shifts          Shift[]
+  commissionRules CommissionRule[]
+}
+
+model Category {
+  id              String   @id @default(uuid())
+  slug            String   @unique
+  name            String
+  minHourlyWage   Float    @default(120)
+  defaultDress    String   @default("Smart Casual / Black Trousers & White Shirt")
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  shifts          Shift[]
+  commissionRules CommissionRule[]
+}
+
+model CommissionRule {
+  id               String   @id @default(uuid())
+  name             String
+  cityId           String?
+  city             City?    @relation(fields: [cityId], references: [id])
+  categoryId       String?
+  category         Category? @relation(fields: [categoryId], references: [id])
+  isSurge          Boolean  @default(false)
+  feePercent       Float    @default(10.0)
+  minWageFloor     Float    @default(120.0)
+  zeroFeeTrialDays Int      @default(0)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+}
+
+model Shift {
+  id                String   @id @default(uuid())
+  businessId        String
+  business          BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  venueId           String
+  venue             Venue    @relation(fields: [venueId], references: [id])
+  cityId            String?
+  city              City?    @relation(fields: [cityId], references: [id])
+  categoryId        String?
+  category          Category? @relation(fields: [categoryId], references: [id])
+  title             String
+  roleName          String
+  description       String
+  dressCode         String
+  requiredHeadcount Int      @default(1)
+  filledHeadcount   Int      @default(0)
+  startAt           DateTime
+  endAt             DateTime
+  payType           String   @default("HOURLY") // HOURLY | FIXED
+  payRate           Float
+  instantBook       Boolean  @default(false)
+  isSurge           Boolean  @default(false)
+  status            String   @default("OPEN") // DRAFT | MODERATION_PENDING | OPEN | FILLED | IN_PROGRESS | COMPLETED_PENDING_APPROVAL | SETTLED | CANCELLED | BLOCKED
+  moderationStatus  String   @default("APPROVED") // APPROVED | FLAGGED | BLOCKED
+  moderationReason  String?
+  templateName      String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  applications      ShiftApplication[]
+  payments          Payment[]
+}
+
+model ShiftApplication {
+  id                String   @id @default(uuid())
+  shiftId           String
+  shift             Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  workerId          String
+  worker            WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  status            String   @default("APPLIED") // APPLIED | SHORTLISTED | CONFIRMED | STANDBY | EN_ROUTE | CHECKED_IN | CHECKED_OUT | APPROVED | SETTLED | REJECTED | WITHDRAWN | NO_SHOW
+  matchScore        Float    @default(0.0)
+  noShowRisk        Float    @default(0.1)
+  lockInConfirmedAt DateTime?
+  appliedAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  attendance        AttendanceLog?
+  reviews           Review[]
+  disputes          Dispute[]
+
+  @@unique([shiftId, workerId])
+}
+
+model AttendanceLog {
+  id               String   @id @default(uuid())
+  applicationId    String   @unique
+  application      ShiftApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  checkInAt        DateTime?
+  checkInLat       Float?
+  checkInLng       Float?
+  checkInDistanceM Float?
+  checkInMethod    String?  // QR | OTP
+  checkOutAt       DateTime?
+  checkOutLat      Float?
+  checkOutLng      Float?
+  checkOutDistanceM Float?
+  overtimeMinutes  Int      @default(0)
+  approvedMinutes  Int?
+  approvedBy       String?
+  approvedAt       DateTime?
+  overtimeReason   String?
+}
+
+model Payment {
+  id                 String   @id @default(uuid())
+  shiftId            String
+  shift              Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  businessId         String
+  business           BusinessProfile @relation(fields: [businessId], references: [id])
+  grossWageAmount    Float
+  platformFeeAmount  Float
+  gstOnFeeAmount     Float
+  totalPaidAmount    Float
+  gatewayOrderId     String
+  gatewayPaymentId   String?
+  splitSettlementRef String?
+  invoiceNumber      String
+  status             String   @default("PENDING") // PENDING | SETTLED | FAILED
+  paidAt             DateTime?
+  createdAt          DateTime @default(now())
+}
+
+model LedgerAccount {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  code      String   @unique // e.g., PLATFORM_REVENUE, WORKER_<id>, ESCROW_GATEWAY
+  type      String   // ASSET | LIABILITY | REVENUE | ESCROW
+  balance   Float    @default(0.0)
+  createdAt DateTime @default(now())
+
+  entries   LedgerEntry[]
+}
+
+model LedgerEntry {
+  id          String   @id @default(uuid())
+  accountId   String
+  account     LedgerAccount @relation(fields: [accountId], references: [id])
+  referenceId String   // paymentId or shiftId
+  direction   String   // CREDIT | DEBIT
+  amount      Float
+  description String
+  createdAt   DateTime @default(now())
+}
+
+model Review {
+  id            String   @id @default(uuid())
+  applicationId String
+  application   ShiftApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fromUserId    String
+  fromUser      User     @relation("ReviewsGiven", fields: [fromUserId], references: [id])
+  toUserId      String
+  toUser        User     @relation("ReviewsReceived", fields: [toUserId], references: [id])
+  rating        Int
+  comment       String   @default("")
+  tagsJson      String   @default("[]")
+  createdAt     DateTime @default(now())
+
+  @@unique([applicationId, fromUserId])
+}
+
+model Dispute {
+  id             String   @id @default(uuid())
+  applicationId  String
+  application    ShiftApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  raisedByUserId String
+  raisedByUser   User     @relation("DisputesRaised", fields: [raisedByUserId], references: [id])
+  category       String   // ATTENDANCE_MISMATCH | NO_SHOW | PAYMENT_HOLD | CONDUCT
+  description    String
+  status         String   @default("OPEN") // OPEN | UNDER_REVIEW | RESOLVED
+  resolutionNote String?
+  strikeIssued   Boolean  @default(false)
+  resolvedBy     String?
+  resolvedAt     DateTime?
+  createdAt      DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel   String   // PUSH | WHATSAPP | IN_APP
+  title     String
+  body      String
+  metaJson  String   @default("{}")
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+}

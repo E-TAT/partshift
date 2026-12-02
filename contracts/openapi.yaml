@@ -1,0 +1,268 @@
+openapi: 3.1.0
+info:
+  title: PartShift Unified API
+  version: 1.0.0
+  description: >
+    Shared REST contract consumed by the PartShift iOS Native App, Android Native App,
+    Business Web Dashboard, and Admin Operations Console.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local development server
+tags:
+  - name: Auth
+  - name: Workers
+  - name: Businesses
+  - name: Shifts
+  - name: Attendance
+  - name: Payments
+  - name: Admin
+paths:
+  /auth/otp/send:
+    post:
+      tags: [Auth]
+      summary: Send login/registration OTP to phone number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, example: "+919876543210" }
+                role: { type: string, enum: [WORKER, BUSINESS, ADMIN] }
+      responses:
+        "200":
+          description: OTP dispatched (returns devOtp in sandbox mode)
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      summary: Verify OTP and issue JWT access + refresh tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, otp]
+              properties:
+                phone: { type: string }
+                otp: { type: string }
+                role: { type: string, enum: [WORKER, BUSINESS, ADMIN] }
+      responses:
+        "200":
+          description: Authenticated session with user profile & tokens
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token
+      responses:
+        "200":
+          description: New access and refresh tokens
+  /workers/me:
+    get:
+      tags: [Workers]
+      summary: Get current worker profile, reliability score, and verified status
+      responses:
+        "200": { description: Worker profile }
+    patch:
+      tags: [Workers]
+      summary: Update worker skills, status tag, languages, bio, and weekly availability
+      responses:
+        "200": { description: Updated worker profile }
+  /workers/me/kyc:
+    post:
+      tags: [Workers]
+      summary: Submit Aadhaar/PAN e-KYC document metadata + live selfie liveness payload
+      responses:
+        "201": { description: KYC submission queued for OCR and verification }
+  /workers/me/wallet:
+    get:
+      tags: [Workers]
+      summary: Get worker wallet balance, payout history, and UPI/bank account status
+      responses:
+        "200": { description: Wallet summary and ledger transactions }
+  /workers/me/payout-method:
+    post:
+      tags: [Workers]
+      summary: Link and verify UPI VPA or Bank Account
+      responses:
+        "200": { description: Payout destination updated }
+  /businesses/me:
+    get:
+      tags: [Businesses]
+      summary: Get business profile, GST status, venues, and Pro tier analytics
+      responses:
+        "200": { description: Business profile }
+    patch:
+      tags: [Businesses]
+      summary: Update business GSTIN, company details, and billing info
+      responses:
+        "200": { description: Updated business profile }
+  /businesses/me/venues:
+    get:
+      tags: [Businesses]
+      summary: List all business venues
+      responses:
+        "200": { description: List of venues }
+    post:
+      tags: [Businesses]
+      summary: Create a venue with GPS coordinates and geofence radius
+      responses:
+        "201": { description: Created venue }
+  /businesses/me/analytics:
+    get:
+      tags: [Businesses]
+      summary: Get Pro Tier hiring & spend analytics
+      responses:
+        "200": { description: Fill rate, time-to-hire, spend, retention metrics }
+  /shifts/feed:
+    get:
+      tags: [Shifts]
+      summary: Discover nearby shifts with PostGIS radius filter and AI candidate ranking
+      parameters:
+        - name: lat
+          in: query
+          schema: { type: number }
+        - name: lng
+          in: query
+          schema: { type: number }
+        - name: radiusKm
+          in: query
+          schema: { type: number, default: 25 }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: minPay
+          in: query
+          schema: { type: number }
+        - name: instantBook
+          in: query
+          schema: { type: boolean }
+      responses:
+        "200": { description: Ranked shift feed }
+  /shifts:
+    get:
+      tags: [Shifts]
+      summary: List shifts for current business
+      responses:
+        "200": { description: Business shifts }
+    post:
+      tags: [Shifts]
+      summary: Create shift (screened by AI Fake Job & Spam Detector)
+      responses:
+        "201": { description: Created shift }
+  /shifts/{id}:
+    get:
+      tags: [Shifts]
+      summary: Shift details including venue coordinates, roster, and current user application
+      responses:
+        "200": { description: Shift details }
+  /shifts/{id}/clone:
+    post:
+      tags: [Shifts]
+      summary: One-click clone shift for recurring weekend surges
+      responses:
+        "201": { description: Cloned shift }
+  /shifts/{id}/apply:
+    post:
+      tags: [Shifts]
+      summary: One-tap worker apply (or atomic instant-book)
+      responses:
+        "201": { description: Application created }
+  /shifts/{id}/applications/{appId}/decision:
+    post:
+      tags: [Shifts]
+      summary: Business shortlists, accepts, moves to standby, or rejects applicant
+      responses:
+        "200": { description: Application status updated }
+  /shifts/{id}/confirm-lockin:
+    post:
+      tags: [Shifts]
+      summary: Worker confirms attendance lock-in
+      responses:
+        "200": { description: Attendance locked in }
+  /shifts/{id}/request-backup:
+    post:
+      tags: [Shifts]
+      summary: Alert standby and nearby verified workers for last-minute replacement
+      responses:
+        "200": { description: Backup broadcast dispatched }
+  /shifts/{id}/attendance-token:
+    get:
+      tags: [Attendance]
+      summary: Manager fetches dynamic 60s HMAC QR payload + 4-digit OTP
+      responses:
+        "200": { description: Dynamic QR token and 4-digit OTP }
+  /attendance/check-in:
+    post:
+      tags: [Attendance]
+      summary: Worker checks in with GPS coordinates (<=100m geofence) + dynamic QR/OTP
+      responses:
+        "200": { description: Checked in }
+  /attendance/check-out:
+    post:
+      tags: [Attendance]
+      summary: Worker checks out with GPS coordinates + dynamic QR/OTP
+      responses:
+        "200": { description: Checked out }
+  /attendance/{appId}/approve:
+    post:
+      tags: [Attendance]
+      summary: Manager approves logged hours and optional overtime
+      responses:
+        "200": { description: Hours approved for settlement }
+  /payments/shifts/{shiftId}/settle:
+    post:
+      tags: [Payments]
+      summary: Pay total shift amount and execute automated split settlement + GST invoice
+      responses:
+        "200": { description: Shift settled and worker payouts executed }
+  /applications/{appId}/review:
+    post:
+      tags: [Shifts]
+      summary: Submit two-way rating and review after settlement
+      responses:
+        "201": { description: Review saved and reliability score updated }
+  /disputes:
+    post:
+      tags: [Admin]
+      summary: Raise attendance or payout dispute
+      responses:
+        "201": { description: Dispute ticket created }
+  /admin/overview:
+    get:
+      tags: [Admin]
+      summary: Operations console metrics, KYC queue, disputes, rules, cities, categories
+      responses:
+        "200": { description: Admin overview payload }
+  /admin/kyc/{id}/decision:
+    post:
+      tags: [Admin]
+      summary: Approve or reject worker/business KYC submission
+      responses:
+        "200": { description: KYC decision applied }
+  /admin/disputes/{id}/resolve:
+    post:
+      tags: [Admin]
+      summary: Resolve dispute, adjust hours/payout, or issue strike/suspension
+      responses:
+        "200": { description: Dispute resolved }
+  /admin/pricing-rules:
+    post:
+      tags: [Admin]
+      summary: Create or update city/category/surge commission rule
+      responses:
+        "200": { description: Pricing rule saved }
+  /admin/cities:
+    post:
+      tags: [Admin]
+      summary: Enable or configure launch city
+      responses:
+        "200": { description: City saved }
+  /admin/categories:
+    post:
+      tags: [Admin]
+      summary: Enable or configure shift job category
+      responses:
+        "200": { description: Category saved }

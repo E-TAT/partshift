@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Backend (NestJS + Prisma SQLite)
+backend/dist/
+backend/prisma/dev.db
+backend/prisma/dev.db-journal
+
+# Web (Next.js)
+web/.next/
+web/out/
+web/next-env.d.ts
+
+# Python AI Service
+ai-service/__pycache__/
+ai-service/.pytest_cache/
+ai-service/.venv/
+ai-service/venv/
+*.pyc
+
+# Android (Kotlin / Gradle)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+
+# iOS (Swift / Xcode)
+ios/.build/
+ios/.swiftpm/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+DerivedData/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

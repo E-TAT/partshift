@@ -1,0 +1,16 @@
+// Production PostgreSQL 16 + PostGIS reference schema
+// Switch datasource in schema.prisma to use this when deploying to PostgreSQL + PostGIS.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Note: In production migrations, enable PostGIS:
+//   CREATE EXTENSION IF NOT EXISTS postgis;
+//   CREATE INDEX venues_location_gix ON "Venue" USING GIST (ST_MakePoint(lng, lat)::geography);
+// The application-level GeoService automatically uses ST_DWithin when DATABASE_URL is postgres,
+// and exact Haversine computation when running locally with SQLite.
