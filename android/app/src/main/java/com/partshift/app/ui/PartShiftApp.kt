@@ -3,6 +3,7 @@ package com.partshift.app.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
@@ -76,12 +77,13 @@ fun PartShiftApp() {
     }
 
     if (!isLoggedIn) {
-        Scaffold(topBar = { TopAppBar(title = { Text("PartShift") }) }) { pad ->
+        Scaffold(topBar = { TopAppBar(title = { Text("PARTSHIFT", fontWeight = FontWeight.Bold) }) }) { pad ->
             Column(
                 modifier = Modifier.padding(pad).padding(20.dp).fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("Verified On-Demand Shifts", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Verified shift staffing, settled in real time.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("18+ KYC · 100m geofence QR · Direct UPI", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = role == "WORKER",
@@ -208,7 +210,12 @@ fun PartShiftApp() {
                         Spacer(Modifier.height(8.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(feed) { s ->
-                                Card(modifier = Modifier.fillMaxWidth()) {
+                                OutlinedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = StitchTokens.CardBorder,
+                                    colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
                                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text(s.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))

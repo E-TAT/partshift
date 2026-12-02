@@ -1,0 +1,350 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Android Business Manager (M3) — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass-subtle {
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      backdrop-filter: blur(18px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-background pb-[104px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Android Edge-to-Edge Status & M3 Top App Bar (Liquid Glass) -->
+    <header class="sticky top-0 z-20 bg-light-surface/85 liquid-glass-subtle border-b border-light-outline/80 px-page-margin pt-3 pb-3.5 flex flex-col gap-3">
+      <div class="flex items-center justify-between text-label-sm text-light-on-surface-variant tabular-nums">
+        <span>9:41</span>
+        <span class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">signal_cellular_alt</span>
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">wifi</span>
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">battery_full</span>
+        </span>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <span class="font-label text-label-sm text-light-primary" data-design-text-token="label-sm">Business · GSTIN Verified</span>
+          <h1 class="font-headline text-headline-lg-mobile text-light-on-surface truncate" data-design-text-token="headline-lg-mobile">Taj West End</h1>
+        </div>
+        <button type="button" onclick="switchBizTab(&#39;post&#39;)" class="shrink-0 whitespace-nowrap min-h-[40px] px-4 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+          <span>Post Shift</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-5 flex flex-col gap-5">
+
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="flex flex-col gap-5">
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="rounded-lg bg-light-surface border border-light-outline p-3.5">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Fill Rate</p>
+            <p class="font-headline text-headline-md text-light-on-surface tabular-nums mt-0.5">94%</p>
+          </div>
+          <div class="rounded-lg bg-light-surface border border-light-outline p-3.5">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Live Shifts</p>
+            <p class="font-headline text-headline-md text-light-on-surface tabular-nums mt-0.5">3</p>
+          </div>
+          <div class="rounded-lg bg-light-surface border border-light-outline p-3.5">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Awaiting Pay</p>
+            <p class="font-headline text-headline-md text-light-on-surface tabular-nums mt-0.5">₹14.4k</p>
+          </div>
+        </div>
+
+        <article class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="inline-flex px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">4/5 Filled · Live</span>
+              <h2 class="font-headline text-headline-md text-light-on-surface mt-2">Banquet Server</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Today · 5:00 – 11:00 PM · ₹240/hr</p>
+            </div>
+            <button type="button" onclick="switchBizTab(&#39;roster&#39;)" class="shrink-0 whitespace-nowrap min-h-[36px] px-3 rounded-DEFAULT bg-light-surface-elevated border border-light-outline font-label text-label-sm text-light-on-surface">Roster</button>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-light-outline">
+            <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums">7 applicants waiting</span>
+            <button type="button" onclick="switchBizTab(&#39;applicants&#39;)" class="shrink-0 whitespace-nowrap min-h-[40px] px-4 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Review (7)</button>
+          </div>
+        </article>
+
+        <article class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">GSTIN &amp; Venue Geofence</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">29AABCT1332L1ZU · 100m default radius</p>
+            </div>
+            <span class="shrink-0 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Verified</span>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Posting shifts is free; wages &amp; fees settle after shift completion.</p>
+        </article>
+      </section>
+
+      <!-- TAB 2: POST SHIFT -->
+      <section id="tab-post" class="hidden flex flex-col gap-4">
+        <div class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-headline text-headline-md text-light-on-surface">Post New Shift</h2>
+            <button type="button" onclick="document.getElementById(&#39;role-input&#39;).value=&#39;Banquet Server&#39;; document.getElementById(&#39;rate-input&#39;).value=&#39;240&#39;;" class="shrink-0 whitespace-nowrap min-h-[32px] px-3 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Use Template</button>
+          </div>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-on-surface">Role Title</span>
+            <input id="role-input" type="text" value="Banquet Server" class="w-full min-h-[44px] px-3.5 rounded-DEFAULT bg-light-surface border border-light-outline text-light-on-surface font-body text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-sm text-light-on-surface">Hourly Rate (₹)</span>
+              <input id="rate-input" type="number" value="240" class="w-full min-h-[44px] px-3.5 rounded-DEFAULT bg-light-surface border border-light-outline text-light-on-surface font-body text-body-md tabular-nums">
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-sm text-light-on-surface">Workers Needed</span>
+              <input type="number" value="5" class="w-full min-h-[44px] px-3.5 rounded-DEFAULT bg-light-surface border border-light-outline text-light-on-surface font-body text-body-md tabular-nums">
+            </label>
+          </div>
+          <div class="p-3.5 rounded-md bg-light-surface-elevated border border-light-outline flex items-center justify-between gap-2">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface">Instant Book</p>
+              <p class="font-body text-body-sm text-light-on-surface">Auto-confirm eligible verified workers</p>
+            </div>
+            <input type="checkbox" checked class="w-5 h-5 rounded text-light-primary focus:ring-light-primary">
+          </div>
+          <div class="pt-2 border-t border-light-outline flex items-center justify-between">
+            <span class="font-body text-body-sm text-light-on-surface-variant">Est. Gross Wages (paid post-shift)</span>
+            <span class="font-headline text-headline-md text-light-on-surface tabular-nums">₹7,200</span>
+          </div>
+          <button type="button" onclick="this.textContent=&#39;Shift Published&#39;;" class="w-full min-h-[48px] rounded-full bg-light-primary text-light-on-primary font-label text-label-lg">Publish Shift</button>
+        </div>
+      </section>
+
+      <!-- TAB 3: APPLICANTS -->
+      <section id="tab-applicants" class="hidden flex flex-col gap-4">
+        <article class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">Aarav Mehta</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">99% Reliability · 48 shifts · 1.2 km</p>
+            </div>
+            <span class="shrink-0 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Gold</span>
+          </div>
+          <div class="flex gap-2.5">
+            <button type="button" onclick="this.textContent=&#39;Shortlisted&#39;;" class="flex-1 min-h-[44px] rounded-full bg-light-surface-elevated border border-light-outline font-label text-label-sm text-light-on-surface">Shortlist</button>
+            <button type="button" onclick="this.textContent=&#39;Confirmed&#39;; this.disabled=true;" class="flex-1 min-h-[44px] rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Approve</button>
+          </div>
+        </article>
+
+        <article class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">Priya Nair</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">96% Reliability · 22 shifts · 2.1 km</p>
+            </div>
+            <span class="shrink-0 px-2.5 py-1 rounded-full bg-light-surface-elevated text-light-on-surface font-label text-label-sm">Silver</span>
+          </div>
+          <div class="flex gap-2.5">
+            <button type="button" onclick="this.textContent=&#39;Shortlisted&#39;;" class="flex-1 min-h-[44px] rounded-full bg-light-surface-elevated border border-light-outline font-label text-label-sm text-light-on-surface">Shortlist</button>
+            <button type="button" onclick="this.textContent=&#39;Confirmed&#39;; this.disabled=true;" class="flex-1 min-h-[44px] rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Approve</button>
+          </div>
+        </article>
+      </section>
+
+      <!-- TAB 4: ROSTER & GST -->
+      <section id="tab-roster" class="hidden flex flex-col gap-4">
+        <div class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col items-center gap-3 text-center">
+          <span class="font-label text-label-sm text-light-primary">Live Kiosk QR · Refreshes 42s</span>
+          <span class="material-symbols-outlined text-[56px] text-light-on-surface" aria-hidden="true">qr_code_2</span>
+          <p class="font-mono text-headline-lg text-light-on-surface tracking-widest tabular-nums">4829</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Backup 4-digit OTP for on-site check-in</p>
+        </div>
+
+        <div class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">Aarav Mehta · Checked In</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">In 4:54 PM · +30m OT pending</p>
+            </div>
+            <button type="button" onclick="this.textContent=&#39;Paid&#39;; this.disabled=true;" class="shrink-0 whitespace-nowrap min-h-[36px] px-3.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Complete + OT</button>
+          </div>
+        </div>
+
+        <div class="rounded-lg bg-light-surface border border-light-outline p-5 flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-title text-title-md text-light-on-surface">GST Invoice #PS-4092</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Wages ₹14,400 + Fee ₹1,224 + GST ₹220.32</p>
+          </div>
+          <span class="shrink-0 px-2.5 py-1 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Paid</span>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Floating Liquid Glass Pill Navigation Bar -->
+    <nav aria-label="Android Business Navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[358px] rounded-full bg-light-surface/85 liquid-glass-subtle border border-light-outline/80 shadow-lg px-2 py-1.5 grid grid-cols-4 gap-1 z-30">
+      <button type="button" id="nav-overview" onclick="switchBizTab(&#39;overview&#39;)" class="flex flex-col items-center gap-0.5 py-1 text-light-primary">
+        <span class="w-14 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+        </span>
+        <span class="font-label text-label-sm">Overview</span>
+      </button>
+      <button type="button" id="nav-post" onclick="switchBizTab(&#39;post&#39;)" class="flex flex-col items-center gap-0.5 py-1 text-light-on-surface-variant">
+        <span class="w-14 h-8 rounded-full flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add_circle</span>
+        </span>
+        <span class="font-label text-label-sm">Post</span>
+      </button>
+      <button type="button" id="nav-applicants" onclick="switchBizTab(&#39;applicants&#39;)" class="flex flex-col items-center gap-0.5 py-1 text-light-on-surface-variant">
+        <span class="w-14 h-8 rounded-full flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+        </span>
+        <span class="font-label text-label-sm">Applicants</span>
+      </button>
+      <button type="button" id="nav-roster" onclick="switchBizTab(&#39;roster&#39;)" class="flex flex-col items-center gap-0.5 py-1 text-light-on-surface-variant">
+        <span class="w-14 h-8 rounded-full flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">qr_code_scanner</span>
+        </span>
+        <span class="font-label text-label-sm">Roster</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    function switchBizTab(tab) {
+      ['overview', 'post', 'applicants', 'roster'].forEach((id) => {
+        document.getElementById('tab-' + id).classList.toggle('hidden', id !== tab);
+        const btn = document.getElementById('nav-' + id);
+        const pill = btn.querySelector('span:first-child');
+        if (id === tab) {
+          btn.className = 'flex flex-col items-center gap-0.5 py-1 text-light-primary';
+          pill.className = 'w-14 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center';
+        } else {
+          btn.className = 'flex flex-col items-center gap-0.5 py-1 text-light-on-surface-variant';
+          pill.className = 'w-14 h-8 rounded-full flex items-center justify-center';
+        }
+      });
+    }
+  </script>
+
+
+</body></html>

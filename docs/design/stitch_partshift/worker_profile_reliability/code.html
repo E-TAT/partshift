@@ -1,0 +1,301 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Worker Profile &amp; Reliability — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass {
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 8px 24px rgba(0, 0, 0, 0.08);
+    }
+    .dark .liquid-glass {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .liquid-glass-subtle {
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      backdrop-filter: blur(18px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+    .dark .liquid-glass-subtle {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-background dark:bg-dark-background pb-[120px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Liquid Glass Sticky Header -->
+    <header class="sticky top-0 z-20 bg-light-background/80 dark:bg-dark-background/80 liquid-glass-subtle border-b border-light-outline/60 dark:border-dark-outline/60 px-page-margin pt-4 pb-4 flex items-center justify-between gap-2">
+      <div>
+        <h1 class="font-headline text-headline-lg-mobile text-light-on-background dark:text-dark-on-background" data-design-text-token="headline-lg-mobile">Rohan Kulkarni</h1>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Student · Verified Worker (18+)</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="../worker-onboarding-kyc/WorkerOnboardingKyc.html" class="min-h-[44px] px-3.5 rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm inline-flex items-center">
+          KYC
+        </a>
+        <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[19px]" aria-hidden="true">contrast</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-6 flex flex-col gap-6">
+
+      <!-- Reliability Score & Tier Card (Solid Surface) -->
+      <section class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Reliability Score</p>
+            <p class="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1" data-design-text-token="headline-lg-mobile">96 / 100</p>
+          </div>
+          <span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-primary dark:text-dark-primary font-label text-label-sm">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">verified</span>
+            <span>Gold Tier</span>
+          </span>
+        </div>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Gold Tier unlocks 30-minute early access to high-paying hospitality &amp; event shifts.</p>
+
+        <div class="grid grid-cols-3 gap-2.5 pt-3 border-t border-light-outline dark:border-dark-outline text-center">
+          <div class="rounded-md bg-light-surface-elevated dark:bg-dark-surface-elevated p-2.5">
+            <p class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-md">38</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Shifts</p>
+          </div>
+          <div class="rounded-md bg-light-surface-elevated dark:bg-dark-surface-elevated p-2.5">
+            <p class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-md">100%</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">On-Time</p>
+          </div>
+          <div class="rounded-md bg-light-surface-elevated dark:bg-dark-surface-elevated p-2.5">
+            <p class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-md">4.9</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Rating</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bio, Skills & Languages -->
+      <section class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-4">
+        <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">About &amp; Skills</h2>
+        <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">B.Com student in Indiranagar. Experienced in fine-dining banquet service, espresso bar support, and corporate event registration.</p>
+        <div class="flex flex-wrap gap-2">
+          <span class="px-3 py-1 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">Banquet Service</span>
+          <span class="px-3 py-1 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">Barista</span>
+          <span class="px-3 py-1 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">English · Kannada · Hindi</span>
+        </div>
+      </section>
+
+      <!-- Interactive Weekly Availability -->
+      <section class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Weekly Availability</h2>
+          <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Tap to toggle</span>
+        </div>
+        <div class="grid grid-cols-7 gap-1.5 text-center">
+          <button type="button" onclick="toggleDay(this)" class="min-h-[44px] rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">M</button>
+          <button type="button" onclick="toggleDay(this)" class="min-h-[44px] rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">T</button>
+          <button type="button" onclick="toggleDay(this)" class="min-h-[44px] rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">W</button>
+          <button type="button" onclick="toggleDay(this)" class="min-h-[44px] rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">T</button>
+          <button type="button" onclick="toggleDay(this)" class="min-h-[44px] rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">F</button>
+          <button type="button" onclick="toggleDay(this)" class="min-h-[44px] rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">S</button>
+          <button type="button" onclick="toggleDay(this)" class="min-h-[44px] rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">S</button>
+        </div>
+      </section>
+
+      <!-- Recent Business Review & Support Trigger -->
+      <section class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-4">
+        <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Recent Review</h2>
+        <div class="rounded-md bg-light-surface-elevated dark:bg-dark-surface-elevated p-3.5 flex flex-col gap-1">
+          <div class="flex items-center justify-between">
+            <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Taj West End</span>
+            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary tabular-nums">5.0 ★</span>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">&#34;Punctual, well-groomed, and handled VIP table service smoothly.&#34;</p>
+        </div>
+
+        <button type="button" onclick="toggleDisputeSheet(true)" class="w-full min-h-[44px] px-4 py-2 rounded-full border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-label-lg">
+          Raise Support / Attendance Dispute
+        </button>
+      </section>
+
+    </main>
+
+    <!-- Liquid Glass Support / Dispute Sheet -->
+    <div id="dispute-sheet" class="hidden fixed inset-0 z-40 max-w-[390px] mx-auto flex flex-col justify-end bg-dark-background/50">
+      <div class="rounded-t-xl bg-light-surface/90 dark:bg-dark-surface/90 liquid-glass border-t border-light-outline/80 dark:border-dark-outline/80 p-5 flex flex-col gap-4">
+        <div class="w-10 h-1 rounded-full bg-light-outline dark:bg-dark-outline mx-auto"></div>
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Support &amp; Dispute</h2>
+          <button type="button" onclick="toggleDisputeSheet(false)" class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant min-h-[44px] px-2">Cancel</button>
+        </div>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Issue Details</span>
+          <textarea rows="3" placeholder="Describe attendance or payout discrepancy..." class="w-full rounded-DEFAULT bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline p-3 text-light-on-surface dark:text-dark-on-surface font-body text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"></textarea>
+        </label>
+        <button type="button" onclick="toggleDisputeSheet(false)" class="w-full min-h-[48px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">
+          Submit Ticket
+        </button>
+      </div>
+    </div>
+
+    <!-- Floating Apple iOS-Inspired Liquid Glass Navigation Bar -->
+    <nav aria-label="Worker navigation" class="fixed bottom-4 left-4 right-4 max-w-[358px] mx-auto rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass border border-light-outline/80 dark:border-dark-outline/80 px-2 py-1.5 grid grid-cols-5 z-30">
+      <a href="../worker-shift-feed/WorkerShiftFeed.html" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">work</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Shifts</span>
+      </a>
+      <a href="../worker-checkin/WorkerCheckIn.html" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">calendar_today</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Schedule</span>
+      </a>
+      <a href="../worker-wallet/WorkerWallet.html" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">account_balance_wallet</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Wallet</span>
+      </a>
+      <a href="#" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">notifications</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Alerts</span>
+      </a>
+      <a href="#" aria-current="page" class="min-h-[48px] rounded-full bg-light-primary-container/70 dark:bg-dark-surface-elevated/90 flex flex-col items-center justify-center gap-0.5 text-light-primary dark:text-dark-primary">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">person</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Profile</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    function toggleDay(btn) {
+      const active = btn.classList.contains('bg-light-primary');
+      if (active) {
+        btn.className = 'min-h-[44px] rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm';
+      } else {
+        btn.className = 'min-h-[44px] rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm';
+      }
+    }
+    function toggleDisputeSheet(show) {
+      document.getElementById('dispute-sheet').classList.toggle('hidden', !show);
+    }
+  </script>
+
+
+</body></html>

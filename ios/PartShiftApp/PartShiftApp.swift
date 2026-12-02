@@ -8,10 +8,13 @@ struct PartShiftApp: App {
         WindowGroup {
             if !api.isAuthenticated {
                 AuthView()
+                    .tint(StitchColors.primary)
             } else if api.currentRole == "BUSINESS" {
                 BusinessManagerView()
+                    .tint(StitchColors.primary)
             } else {
                 WorkerTabsView()
+                    .tint(StitchColors.primary)
             }
         }
     }

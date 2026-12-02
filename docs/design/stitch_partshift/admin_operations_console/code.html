@@ -1,0 +1,460 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Operations Console — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass-subtle { -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+    .dark .liquid-glass-subtle { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10); }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+
+  <div class="min-h-[1024px] flex bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent Left Sidebar (240px on lg+) -->
+    <aside class="hidden lg:flex w-[240px] shrink-0 min-h-[1024px] bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-r border-light-outline/80 dark:border-dark-outline/80 flex-col justify-between p-5" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-6">
+        <div class="flex items-center justify-between px-2">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-headline text-label-lg">P</div>
+            <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight">PARTSHIFT</span>
+          </div>
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ops</span>
+        </div>
+
+        <nav aria-label="Admin navigation" class="flex flex-col gap-1">
+          <a href="#" aria-current="page" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline/60 dark:border-dark-outline/60 text-light-on-surface dark:text-dark-on-surface font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">monitoring</span>
+            <span>Overview &amp; Surge</span>
+          </a>
+          <a href="#" class="flex items-center justify-between px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 dark:text-dark-on-surface/80 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg transition-colors duration-state-change">
+            <span class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">verified_user</span>
+              <span>KYC Queue</span>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">14</span>
+          </a>
+          <a href="#" class="flex items-center justify-between px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 dark:text-dark-on-surface/80 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg transition-colors duration-state-change">
+            <span class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">gavel</span>
+              <span>Disputes</span>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">3</span>
+          </a>
+          <a href="#" class="flex items-center justify-between px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 dark:text-dark-on-surface/80 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg transition-colors duration-state-change">
+            <span class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shield</span>
+              <span>AI Trust Flags</span>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">5</span>
+          </a>
+          <a href="#" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 dark:text-dark-on-surface/80 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">percent</span>
+            <span>Commission Engine</span>
+          </a>
+          <a href="#" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 dark:text-dark-on-surface/80 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">location_city</span>
+            <span>Cities &amp; Categories</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="pt-4 border-t border-light-outline dark:border-dark-outline flex items-center justify-between">
+        <div class="min-w-0">
+          <p class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">Meera Deshmukh</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Operations Lead</p>
+        </div>
+        <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">contrast</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Conservative Liquid Glass Sticky Header -->
+      <header class="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 backdrop-blur-md border-b border-light-outline/80 dark:border-dark-outline/80 px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Operations &amp; Trust Console</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">KYC verification, AI spam moderation, disputes &amp; surge pricing</p>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <select aria-label="Filter by city" class="min-h-[40px] px-3.5 py-1.5 rounded-full bg-light-background/80 dark:bg-dark-background/80 border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-label-lg">
+            <option>All Cities (4 Active)</option>
+            <option>Bengaluru</option>
+            <option>Mumbai</option>
+            <option>Hyderabad</option>
+          </select>
+          <label class="relative flex items-center w-full sm:w-64">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3.5 pointer-events-none">search</span>
+            <input type="search" placeholder="Search ID, GSTIN, or shift" class="w-full min-h-[40px] pl-10 pr-3.5 py-1.5 rounded-full bg-light-background/80 dark:bg-dark-background/80 backdrop-blur-sm border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-body text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:border-light-primary dark:focus:border-dark-primary">
+          </label>
+        </div>
+      </header>
+
+      <main class="p-6 lg:p-8 max-w-[1280px] flex flex-col gap-8">
+
+        <!-- 4-Column Operations KPIs -->
+        <section aria-label="Operations summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+          <article class="h-full rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col justify-between gap-3">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pending KYC Queue</span>
+            <div>
+              <p class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">14</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums mt-0.5">9 Workers · 5 Businesses</p>
+            </div>
+          </article>
+
+          <article class="h-full rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col justify-between gap-3">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Open Disputes</span>
+            <div>
+              <p class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">3</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums mt-0.5">₹4,200 payout on hold</p>
+            </div>
+          </article>
+
+          <article class="h-full rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col justify-between gap-3">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">AI-Flagged Shifts</span>
+            <div>
+              <p class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">5</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">Off-platform / below min wage</p>
+            </div>
+          </article>
+
+          <article class="h-full rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col justify-between gap-3">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">7-Day Peak Demand</span>
+            <div>
+              <p class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">1.45x</p>
+              <p class="font-body text-body-sm text-light-primary dark:text-dark-primary tabular-nums mt-0.5">+20% standby buffer advised</p>
+            </div>
+          </article>
+        </section>
+
+        <!-- Main 2-Column Operations Workspace -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+
+          <!-- Left 2 Columns: Tabbed KYC & Trust Queue -->
+          <section class="lg:col-span-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-4">
+              <div class="flex items-center gap-2 flex-wrap" role="tablist">
+                <button type="button" id="admin-tab-kyc" onclick="switchAdminTab(&#39;kyc&#39;)" role="tab" aria-selected="true" class="px-3.5 py-1.5 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm tabular-nums">KYC Queue (14)</button>
+                <button type="button" id="admin-tab-flags" onclick="switchAdminTab(&#39;flags&#39;)" role="tab" aria-selected="false" class="px-3.5 py-1.5 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm tabular-nums">AI Flags (5)</button>
+                <button type="button" id="admin-tab-disputes" onclick="switchAdminTab(&#39;disputes&#39;)" role="tab" aria-selected="false" class="px-3.5 py-1.5 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm tabular-nums">Disputes (3)</button>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">SLA: &lt; 15 mins</span>
+            </div>
+
+            <!-- KYC Queue Panel -->
+            <div id="admin-panel-kyc" class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-surface-elevated">
+                    <th scope="col" class="py-3 px-5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Applicant / Entity</th>
+                    <th scope="col" class="py-3 px-5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Masked ID &amp; OCR</th>
+                    <th scope="col" class="py-3 px-5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Liveness / Match</th>
+                    <th scope="col" class="py-3 px-5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface text-right">Decision</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline dark:divide-dark-outline">
+                  <tr>
+                    <td class="py-4 px-5">
+                      <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Siddharth Verma</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Worker (18+) · Bengaluru</p>
+                    </td>
+                    <td class="py-4 px-5">
+                      <p class="font-mono text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">Aadhaar ···· 4821</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">DOB 2004 · Name OCR 100%</p>
+                    </td>
+                    <td class="py-4 px-5">
+                      <span class="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+                        98.4% Liveness · 96% Match
+                      </span>
+                    </td>
+                    <td class="py-4 px-5 text-right">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button type="button" onclick="this.textContent=&#39;Approved&#39;; this.disabled=true;" class="px-3 py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Approve</button>
+                        <button type="button" class="px-3 py-1 rounded-full border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Retry</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="py-4 px-5">
+                      <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">BlueTokai Roasters</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Business · Mumbai</p>
+                    </td>
+                    <td class="py-4 px-5">
+                      <p class="font-mono text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">GSTIN 27AABCB····1Z4</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Active GST · 2 Venues</p>
+                    </td>
+                    <td class="py-4 px-5">
+                      <span class="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+                        Registry Match 100%
+                      </span>
+                    </td>
+                    <td class="py-4 px-5 text-right">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button type="button" class="px-3 py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Approve</button>
+                        <button type="button" class="px-3 py-1 rounded-full border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Reject</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="py-4 px-5">
+                      <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Priya Deshpande</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Worker (18+) · Hyderabad</p>
+                    </td>
+                    <td class="py-4 px-5">
+                      <p class="font-mono text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">PAN ····· 912K</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Glare detected on ID</p>
+                    </td>
+                    <td class="py-4 px-5">
+                      <span class="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        <span class="w-1.5 h-1.5 rounded-full bg-warning"></span>
+                        71.2% Match · Low Light
+                      </span>
+                    </td>
+                    <td class="py-4 px-5 text-right">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button type="button" class="px-3 py-1 rounded-full border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Retry</button>
+                        <button type="button" class="px-3 py-1 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">Reject</button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- AI Trust Flags Panel (Hidden by default) -->
+            <div id="admin-panel-flags" class="hidden p-5 flex flex-col gap-3">
+              <div class="p-4 rounded-md border border-light-outline dark:border-dark-outline flex items-center justify-between gap-4">
+                <div>
+                  <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Event Promoter · &#34;Call 98450XXXXX directly&#34;</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Flagged for off-platform phone solicitation · Bengaluru</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" class="px-3 py-1.5 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">Block Post</button>
+                  <button type="button" class="px-3 py-1.5 rounded-full border border-light-outline dark:border-dark-outline font-label text-label-sm">Approve</button>
+                </div>
+              </div>
+              <div class="p-4 rounded-md border border-light-outline dark:border-dark-outline flex items-center justify-between gap-4">
+                <div>
+                  <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Warehouse Helper · ₹110/hr</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Below ₹160/hr Bengaluru minimum wage floor</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" class="px-3 py-1.5 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">Block Post</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Disputes Panel (Hidden by default) -->
+            <div id="admin-panel-disputes" class="hidden p-5 flex flex-col gap-3">
+              <div class="p-4 rounded-md border border-light-outline dark:border-dark-outline flex items-center justify-between gap-4">
+                <div>
+                  <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Attendance Discrepancy · Shift #PS-8821</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Worker logged 6.5 hrs; manager approved 5.5 hrs · ₹1,400 disputed</p>
+                </div>
+                <button type="button" class="px-3.5 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Resolve &amp; Release</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Right Column: 7-Day Surge Prediction & Commission Engine -->
+          <aside class="flex flex-col gap-6">
+            <section class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-3.5">
+              <div class="flex items-center justify-between">
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">7-Day Demand Surge</h2>
+                <span class="font-label text-label-sm text-light-primary dark:text-dark-primary">Bengaluru</span>
+              </div>
+              <div class="flex flex-col gap-2.5 text-body-sm">
+                <div class="flex items-center justify-between">
+                  <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Thu, Dec 3</span>
+                  <span class="font-label text-light-on-surface dark:text-dark-on-surface tabular-nums">1.10x · +5% buffer</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Fri, Dec 4</span>
+                  <span class="font-label text-light-on-surface dark:text-dark-on-surface tabular-nums">1.25x · +12% buffer</span>
+                </div>
+                <div class="flex items-center justify-between p-2.5 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface">
+                  <span class="font-label">Sat, Dec 5 (Peak)</span>
+                  <span class="font-label text-light-on-surface dark:text-dark-primary tabular-nums">1.45x · +20%</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Sun, Dec 6</span>
+                  <span class="font-label text-light-on-surface dark:text-dark-on-surface tabular-nums">1.40x · +18% buffer</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-3.5">
+              <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Commission &amp; Wage Floors</h2>
+              <dl class="flex flex-col gap-2.5 text-body-sm">
+                <div class="flex items-center justify-between">
+                  <dt class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Catering &amp; Events Fee</dt>
+                  <dd class="font-label text-light-on-surface dark:text-dark-on-surface tabular-nums">8.5%</dd>
+                </div>
+                <div class="flex items-center justify-between">
+                  <dt class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Logistics &amp; Retail Fee</dt>
+                  <dd class="font-label text-light-on-surface dark:text-dark-on-surface tabular-nums">7.0%</dd>
+                </div>
+                <div class="flex items-center justify-between">
+                  <dt class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Minimum Wage Floor</dt>
+                  <dd class="font-label text-light-on-surface dark:text-dark-on-surface tabular-nums">₹160 / hr</dd>
+                </div>
+                <div class="flex items-center justify-between">
+                  <dt class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Zero-Fee Pilot Trials</dt>
+                  <dd class="font-label text-light-on-surface dark:text-dark-on-surface tabular-nums">2 active</dd>
+                </div>
+              </dl>
+              <button type="button" class="w-full min-h-[40px] px-3 py-1.5 rounded-full border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Configure Rules</button>
+            </section>
+          </aside>
+        </div>
+
+      </main>
+    </div>
+
+  </div>
+
+  <script>
+    function switchAdminTab(tab) {
+      ['kyc', 'flags', 'disputes'].forEach(t => {
+        const panel = document.getElementById('admin-panel-' + t);
+        const btn = document.getElementById('admin-tab-' + t);
+        if (t === tab) {
+          panel.classList.remove('hidden');
+          btn.classList.add('bg-light-surface-elevated', 'dark:bg-dark-surface-elevated', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          btn.classList.remove('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+        } else {
+          panel.classList.add('hidden');
+          btn.classList.remove('bg-light-surface-elevated', 'dark:bg-dark-surface-elevated', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          btn.classList.add('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+        }
+      });
+    }
+  </script>
+
+
+</body></html>

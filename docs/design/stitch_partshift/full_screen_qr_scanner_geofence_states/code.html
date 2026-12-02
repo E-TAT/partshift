@@ -1,0 +1,220 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QR Scanner &amp; Geofence — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass { -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.45); }
+  </style>
+</head>
+<body class="bg-dark-background text-dark-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-dark-background pb-8" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-20 bg-dark-background/80 liquid-glass border-b border-dark-outline/60 px-page-margin pt-4 pb-3 flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <a href="../worker-checkin/WorkerCheckIn.html" aria-label="Back to schedule" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-dark-surface/80 border border-dark-outline text-dark-on-surface">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </a>
+        <p class="font-title text-title-md text-dark-on-surface" data-design-text-token="title-md">On-Site Check-In</p>
+        <button type="button" aria-label="Toggle flashlight" onclick="this.classList.toggle(&#39;text-dark-primary&#39;)" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-dark-surface/80 border border-dark-outline text-dark-on-surface">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">flashlight_on</span>
+        </button>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5" role="tablist" aria-label="Check-in state">
+        <button type="button" id="geo-tab-qr" onclick="setGeoState(&#39;qr&#39;)" role="tab" aria-selected="true" class="min-h-[36px] rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm">QR Scanner</button>
+        <button type="button" id="geo-tab-outside" onclick="setGeoState(&#39;outside&#39;)" role="tab" aria-selected="false" class="min-h-[36px] rounded-full bg-dark-surface border border-dark-outline text-dark-on-surface font-label text-label-sm">Outside 100m</button>
+        <button type="button" id="geo-tab-denied" onclick="setGeoState(&#39;denied&#39;)" role="tab" aria-selected="false" class="min-h-[36px] rounded-full bg-dark-surface border border-dark-outline text-dark-on-surface font-label text-label-sm">GPS Denied</button>
+      </div>
+    </header>
+
+    <!-- Full-Screen QR Scanner -->
+    <main id="geo-panel-qr" class="flex-1 px-page-margin pt-6 flex flex-col justify-between gap-6">
+      <div class="flex items-center justify-between px-4 py-2.5 rounded-full bg-dark-surface border border-dark-outline">
+        <span class="inline-flex items-center gap-2 font-label text-label-sm text-dark-on-surface tabular-nums">
+          <span class="w-2 h-2 rounded-full bg-success"></span>
+          <span>72m from Taj West End · GPS OK</span>
+        </span>
+        <span class="font-label text-label-sm text-dark-primary">Anti-Mock OK</span>
+      </div>
+
+      <!-- Camera Viewfinder -->
+      <div class="flex-1 min-h-[320px] rounded-xl bg-dark-surface border border-dark-outline relative flex flex-col items-center justify-center p-6">
+        <div class="w-52 h-52 rounded-lg border-2 border-dark-primary flex items-center justify-center relative">
+          <span class="material-symbols-outlined text-[56px] text-dark-on-surface-variant" aria-hidden="true">qr_code_2</span>
+        </div>
+        <p class="font-body text-body-sm text-dark-on-surface-variant text-center mt-5">Align manager&#39;s rotating 60-second QR code inside the frame.</p>
+      </div>
+
+      <a href="../worker-checkin/WorkerCheckIn.html" class="w-full min-h-[48px] rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface font-label text-label-lg flex items-center justify-center">
+        Enter 4-Digit Manager OTP Instead
+      </a>
+    </main>
+
+    <!-- Outside 100m Geofence Error -->
+    <main id="geo-panel-outside" class="hidden flex-1 px-page-margin pt-10 flex flex-col justify-between gap-6">
+      <section class="rounded-lg bg-dark-surface border border-error/60 p-6 flex flex-col items-center text-center gap-4">
+        <span class="w-14 h-14 rounded-full bg-dark-error-container text-dark-on-error-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-[28px]" aria-hidden="true">wrong_location</span>
+        </span>
+        <h2 class="font-headline text-headline-lg-mobile text-dark-on-surface" data-design-text-token="headline-lg-mobile">Outside 100m Geofence</h2>
+        <p class="font-body text-body-md text-dark-on-surface-variant tabular-nums" data-design-text-token="body-md">You are currently 240m away from Taj West End. Move within 100m of the venue pin to unlock QR check-in.</p>
+      </section>
+      <div class="flex flex-col gap-3">
+        <button type="button" onclick="setGeoState(&#39;qr&#39;)" class="w-full min-h-[48px] rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg">Refresh GPS Location</button>
+        <a href="../worker-checkin/WorkerCheckIn.html" class="w-full min-h-[44px] rounded-full bg-dark-surface border border-dark-outline text-dark-on-surface font-label text-label-lg flex items-center justify-center">Back to Schedule</a>
+      </div>
+    </main>
+
+    <!-- Location Permission Denied -->
+    <main id="geo-panel-denied" class="hidden flex-1 px-page-margin pt-10 flex flex-col justify-between gap-6">
+      <section class="rounded-lg bg-dark-surface border border-dark-outline p-6 flex flex-col items-center text-center gap-4">
+        <span class="w-14 h-14 rounded-full bg-dark-warning-container text-dark-on-warning-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-[28px]" aria-hidden="true">location_off</span>
+        </span>
+        <h2 class="font-headline text-headline-lg-mobile text-dark-on-surface" data-design-text-token="headline-lg-mobile">Location Access Required</h2>
+        <p class="font-body text-body-md text-dark-on-surface-variant" data-design-text-token="body-md">PARTSHIFT requires precise GPS access during check-in to verify on-site attendance and prevent proxy check-ins.</p>
+      </section>
+      <button type="button" onclick="setGeoState(&#39;qr&#39;)" class="w-full min-h-[48px] rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg">
+        Enable Location in Settings
+      </button>
+    </main>
+  </div>
+
+  <script>
+    function setGeoState(st) {
+      ['qr', 'outside', 'denied'].forEach(k => {
+        document.getElementById('geo-panel-' + k).classList.toggle('hidden', k !== st);
+        const btn = document.getElementById('geo-tab-' + k);
+        if (k === st) {
+          btn.className = 'min-h-[36px] rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm';
+          btn.setAttribute('aria-selected', 'true');
+        } else {
+          btn.className = 'min-h-[36px] rounded-full bg-dark-surface border border-dark-outline text-dark-on-surface font-label text-label-sm';
+          btn.setAttribute('aria-selected', 'false');
+        }
+      });
+    }
+  </script>
+
+
+</body></html>

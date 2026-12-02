@@ -1,0 +1,304 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Applicants &amp; Shortlisting — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass-subtle { -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+    .dark .liquid-glass-subtle { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10); }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+
+  <div class="min-h-[1024px] flex bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent Left Sidebar (240px on lg+) -->
+    <aside class="hidden lg:flex w-[240px] shrink-0 min-h-[1024px] bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-r border-light-outline/80 dark:border-dark-outline/80 flex-col justify-between p-5" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-6">
+        <div class="flex items-center justify-between px-2">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-headline text-label-lg">P</div>
+            <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight">PARTSHIFT</span>
+          </div>
+          <span class="font-label text-label-sm text-light-primary dark:text-dark-primary">Pro</span>
+        </div>
+
+        <button type="button" class="w-full p-2.5 rounded-DEFAULT bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline flex items-center justify-between gap-2 text-left">
+          <div class="min-w-0">
+            <p class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="label-sm">Taj West End</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-sm">GSTIN Verified · 100m Pin</p>
+          </div>
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">unfold_more</span>
+        </button>
+
+        <nav aria-label="Business navigation" class="flex flex-col gap-1">
+          <a href="../business-dashboard/BusinessDashboard.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 dark:text-dark-on-surface/80 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dashboard</span>
+            <span>Overview</span>
+          </a>
+          <a href="../business-post-shift/BusinessPostShift.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 dark:text-dark-on-surface/80 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">event_note</span>
+            <span>Shifts &amp; Templates</span>
+          </a>
+          <a href="#" aria-current="page" class="flex items-center justify-between px-3 py-2.5 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline/60 dark:border-dark-outline/60 text-light-on-surface dark:text-dark-on-surface font-label text-label-lg">
+            <span class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">group</span>
+              <span>Applicants</span>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">6</span>
+          </a>
+          <a href="../business-dashboard/BusinessDashboard.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 dark:text-dark-on-surface/80 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">qr_code_2</span>
+            <span>On-Site Kiosk</span>
+          </a>
+          <a href="../business-dashboard/BusinessDashboard.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 dark:text-dark-on-surface/80 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
+            <span>Invoices &amp; Payouts</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="pt-4 border-t border-light-outline dark:border-dark-outline flex items-center justify-between">
+        <div class="min-w-0">
+          <p class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">Arjun Mehta</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Banquet Manager</p>
+        </div>
+        <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">contrast</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 backdrop-blur-md border-b border-light-outline/80 dark:border-dark-outline/80 px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Applicants &amp; Shortlisting</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">Banquet Server · Sun, Dec 6 · 12 / 15 spots filled</p>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline cursor-pointer">
+            <input type="checkbox" checked class="w-4 h-4 rounded text-light-primary focus:ring-light-primary">
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Auto-approve Gold (95+)</span>
+          </label>
+          <button type="button" onclick="this.textContent=&#39;Top 3 Accepted&#39;; this.disabled=true;" class="min-h-[40px] px-4 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg disabled:opacity-70">
+            Accept Top 3
+          </button>
+        </div>
+      </header>
+
+      <main class="p-6 lg:p-8 max-w-[1280px] flex flex-col gap-6">
+
+        <!-- Applicants Table -->
+        <section class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline overflow-hidden">
+          <div class="px-5 py-4 border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <span class="px-3 py-1 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm tabular-nums">All Applicants (6)</span>
+              <span class="px-3 py-1 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm tabular-nums">Standby Pool (2)</span>
+            </div>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ranked by reliability &amp; proximity</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-surface-elevated">
+                  <th scope="col" class="py-3.5 px-5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Worker</th>
+                  <th scope="col" class="py-3.5 px-5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Reliability &amp; Rating</th>
+                  <th scope="col" class="py-3.5 px-5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Distance &amp; Match</th>
+                  <th scope="col" class="py-3.5 px-5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface text-right">Shortlist Decision</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline dark:divide-dark-outline">
+                <tr>
+                  <td class="py-4 px-5">
+                    <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface flex items-center gap-1">
+                      <span>Rohan Kulkarni</span>
+                      <span class="material-symbols-outlined text-[14px] text-light-primary dark:text-dark-primary" aria-label="Verified Worker" style="font-variation-settings: &#39;FILL&#39; 1;">verified</span>
+                    </p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">38 past shifts · English, Kannada</p>
+                  </td>
+                  <td class="py-4 px-5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums">96 Gold · 4.9 ★</td>
+                  <td class="py-4 px-5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums">1.8 km · 94% match</td>
+                  <td class="py-4 px-5 text-right">
+                    <div class="inline-flex items-center gap-2">
+                      <button type="button" onclick="markApplicant(this, &#39;Accepted&#39;)" class="min-h-[36px] px-3.5 py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Accept</button>
+                      <button type="button" onclick="markApplicant(this, &#39;Standby&#39;)" class="min-h-[36px] px-3.5 py-1 rounded-full border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Standby</button>
+                      <button type="button" onclick="markApplicant(this, &#39;Rejected&#39;)" class="min-h-[36px] px-3.5 py-1 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">Reject</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="py-4 px-5">
+                    <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface flex items-center gap-1">
+                      <span>Ananya Nair</span>
+                      <span class="material-symbols-outlined text-[14px] text-light-primary dark:text-dark-primary" aria-label="Verified Worker" style="font-variation-settings: &#39;FILL&#39; 1;">verified</span>
+                    </p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">21 past shifts · English, Hindi</p>
+                  </td>
+                  <td class="py-4 px-5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums">95 Gold · 4.8 ★</td>
+                  <td class="py-4 px-5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums">2.1 km · 92% match</td>
+                  <td class="py-4 px-5 text-right">
+                    <div class="inline-flex items-center gap-2">
+                      <button type="button" onclick="markApplicant(this, &#39;Accepted&#39;)" class="min-h-[36px] px-3.5 py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Accept</button>
+                      <button type="button" onclick="markApplicant(this, &#39;Standby&#39;)" class="min-h-[36px] px-3.5 py-1 rounded-full border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Standby</button>
+                      <button type="button" onclick="markApplicant(this, &#39;Rejected&#39;)" class="min-h-[36px] px-3.5 py-1 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">Reject</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="py-4 px-5">
+                    <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface flex items-center gap-1">
+                      <span>Vikram Shetty</span>
+                      <span class="material-symbols-outlined text-[14px] text-light-primary dark:text-dark-primary" aria-label="Verified Worker" style="font-variation-settings: &#39;FILL&#39; 1;">verified</span>
+                    </p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">12 past shifts · Kannada, Hindi</p>
+                  </td>
+                  <td class="py-4 px-5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums">88 Silver · 4.7 ★</td>
+                  <td class="py-4 px-5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums">0.9 km · 89% match</td>
+                  <td class="py-4 px-5 text-right">
+                    <div class="inline-flex items-center gap-2">
+                      <button type="button" onclick="markApplicant(this, &#39;Accepted&#39;)" class="min-h-[36px] px-3.5 py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Accept</button>
+                      <button type="button" onclick="markApplicant(this, &#39;Standby&#39;)" class="min-h-[36px] px-3.5 py-1 rounded-full border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Standby</button>
+                      <button type="button" onclick="markApplicant(this, &#39;Rejected&#39;)" class="min-h-[36px] px-3.5 py-1 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">Reject</button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function markApplicant(btn, label) {
+      btn.textContent = label;
+      btn.disabled = true;
+    }
+  </script>
+
+
+</body></html>

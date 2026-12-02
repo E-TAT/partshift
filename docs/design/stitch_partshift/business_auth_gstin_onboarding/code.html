@@ -1,0 +1,234 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Business Auth &amp; GSTIN Onboarding — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass-subtle { -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+    .dark .liquid-glass-subtle { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10); }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+
+  <div class="min-h-[1024px] flex flex-col bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <header class="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-b border-light-outline/80 dark:border-dark-outline/80 px-6 lg:px-10 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-headline text-label-lg">P</div>
+        <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight">PARTSHIFT Business</span>
+      </div>
+      <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="w-9 h-9 rounded-full bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline flex items-center justify-center text-light-on-surface dark:text-dark-on-surface">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">contrast</span>
+      </button>
+    </header>
+
+    <main class="flex-1 max-w-[960px] w-full mx-auto px-6 py-10 grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+      <!-- Left Step Rail -->
+      <aside class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-3">
+        <p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Onboarding Steps</p>
+        <button type="button" id="biz-step-1" onclick="setBizStep(1)" class="w-full p-3 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline/60 dark:border-dark-outline/60 text-left flex items-center justify-between">
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">1. Phone OTP</span>
+          <span class="w-2 h-2 rounded-full bg-success"></span>
+        </button>
+        <button type="button" id="biz-step-2" onclick="setBizStep(2)" class="w-full p-3 rounded-DEFAULT text-left flex items-center justify-between text-light-on-surface/80 dark:text-dark-on-surface/80 hover:bg-light-background dark:hover:bg-dark-surface-elevated">
+          <span class="font-label text-label-lg">2. Company &amp; GSTIN</span>
+        </button>
+        <button type="button" id="biz-step-3" onclick="setBizStep(3)" class="w-full p-3 rounded-DEFAULT text-left flex items-center justify-between text-light-on-surface/80 dark:text-dark-on-surface/80 hover:bg-light-background dark:hover:bg-dark-surface-elevated">
+          <span class="font-label text-label-lg">3. First Venue Pin</span>
+        </button>
+      </aside>
+
+      <!-- Right Form Card -->
+      <section class="lg:col-span-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 lg:p-8 flex flex-col gap-6">
+        <!-- Step 1: Phone OTP -->
+        <div id="biz-panel-1" class="flex flex-col gap-5">
+          <div>
+            <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Business Sign In &amp; OTP</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">Verify your manager mobile number to register or access your venues.</p>
+          </div>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Manager Mobile Number</span>
+            <input type="tel" value="+91 98450 11220" class="w-full min-h-[44px] px-3.5 rounded-DEFAULT bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline font-mono text-body-md tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">6-Digit OTP</span>
+            <input type="text" maxlength="6" value="739204" class="w-full min-h-[44px] px-3.5 rounded-DEFAULT bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline font-mono text-body-md tracking-widest tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          </label>
+          <div class="flex justify-end">
+            <button type="button" onclick="setBizStep(2)" class="min-h-[44px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Verify &amp; Continue</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Company & GSTIN -->
+        <div id="biz-panel-2" class="hidden flex flex-col gap-5">
+          <div>
+            <h2 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Company &amp; GSTIN Verification</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">Required for verified business badge and GST tax invoicing.</p>
+          </div>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Registered Legal Name</span>
+            <input type="text" value="Taj West End Hospitality Pvt Ltd" class="w-full min-h-[44px] px-3.5 rounded-DEFAULT bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline font-body text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">GSTIN</span>
+            <div class="flex gap-2">
+              <input type="text" value="29AABCT1234F1Z5" class="flex-1 min-h-[44px] px-3.5 rounded-DEFAULT bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline font-mono text-body-md tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="min-h-[44px] px-4 rounded-DEFAULT bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-label text-label-sm flex items-center">Active GST</span>
+            </div>
+          </label>
+          <div class="flex justify-end">
+            <button type="button" onclick="setBizStep(3)" class="min-h-[44px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Continue to Venue Pin</button>
+          </div>
+        </div>
+
+        <!-- Step 3: Venue GPS Pin & Geofence -->
+        <div id="biz-panel-3" class="hidden flex flex-col gap-5">
+          <div>
+            <h2 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Venue Pin &amp; Geofence</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">Workers must be inside this radius to check in via QR or OTP.</p>
+          </div>
+          <div class="h-44 rounded-md bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline flex flex-col items-center justify-center gap-2">
+            <span class="material-symbols-outlined text-[32px] text-light-primary dark:text-dark-primary" aria-hidden="true">location_on</span>
+            <p class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">12.9845° N, 77.5855° E · 100m Geofence</p>
+          </div>
+          <div class="flex justify-end">
+            <a href="../business-dashboard/BusinessDashboard.html" class="min-h-[44px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg inline-flex items-center">Finish Setup &amp; Open Dashboard</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    function setBizStep(n) {
+      [1, 2, 3].forEach(i => {
+        document.getElementById('biz-panel-' + i).classList.toggle('hidden', i !== n);
+        const btn = document.getElementById('biz-step-' + i);
+        btn.className = i === n
+          ? 'w-full p-3 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline/60 dark:border-dark-outline/60 text-left flex items-center justify-between font-label text-label-lg text-light-on-surface dark:text-dark-on-surface'
+          : 'w-full p-3 rounded-DEFAULT text-left flex items-center justify-between text-light-on-surface/80 dark:text-dark-on-surface/80 hover:bg-light-background dark:hover:bg-dark-surface-elevated font-label text-label-lg';
+      });
+    }
+  </script>
+
+
+</body></html>

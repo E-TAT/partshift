@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
 import { QRCodeSVG } from 'qrcode.react';
-import { apiFetch, API_URL, logout, WS_URL } from '@/lib/api';
+import { apiFetch, logout, WS_URL } from '@/lib/api';
 import {
   Building2,
   Plus,
@@ -19,6 +19,9 @@ import {
   Users,
   FileText,
   Star,
+  SunMoon,
+  LayoutDashboard,
+  Search,
 } from 'lucide-react';
 
 export default function BusinessDashboard() {
@@ -33,6 +36,7 @@ export default function BusinessDashboard() {
   const [invoiceModal, setInvoiceModal] = useState<any>(null);
   const [tab, setTab] = useState<'shifts' | 'venues' | 'analytics'>('shifts');
   const [statusMsg, setStatusMsg] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Shift form state
   const [title, setTitle] = useState('Sunday Wedding Catering Crew (10 Staff)');
@@ -46,14 +50,11 @@ export default function BusinessDashboard() {
   const [isSurge, setIsSurge] = useState(false);
   const [templateName, setTemplateName] = useState('');
 
-  // Overtime approval state keyed by appId
   const [overtimeMap, setOvertimeMap] = useState<Record<string, { minutes: string; reason: string }>>({});
-  // Two-way rating modal
   const [ratingApp, setRatingApp] = useState<any>(null);
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingComment, setRatingComment] = useState('Punctual and professional.');
 
-  // Venue & GST KYC state
   const [vName, setVName] = useState('');
   const [vAddr, setVAddr] = useState('');
   const [vLat, setVLat] = useState('12.9352');
@@ -255,111 +256,228 @@ export default function BusinessDashboard() {
     }
   }
 
-  const activeShift = shifts.find((s) => s.id === selectedShiftId) || shifts[0];
+  const filteredShifts = shifts.filter(
+    (s) =>
+      !searchQuery ||
+      s.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      s.venue?.name?.toLowerCase().includes(searchQuery.toLowerCase()),
+  );
+  const activeShift = filteredShifts.find((s) => s.id === selectedShiftId) || filteredShifts[0] || shifts[0];
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <nav className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold">
-            P
-          </div>
-          <div>
-            <div className="font-bold text-slate-900 flex items-center gap-2">
-              {business?.companyName || 'Business Dashboard'}
-              {business?.proTier && (
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
-                  PRO TIER
-                </span>
-              )}
+    <div className="min-h-screen flex bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+      {/* Stitch Persistent 240px Sidebar */}
+      <aside className="hidden lg:flex w-[240px] shrink-0 bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-r border-light-outline/80 dark:border-dark-outline/80 flex-col justify-between p-5">
+        <div className="flex flex-col gap-6">
+          <div className="flex items-center justify-between px-1">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-bold text-xs">
+                P
+              </div>
+              <span className="font-bold text-sm tracking-tight">PARTSHIFT</span>
             </div>
-            <div className="text-xs text-slate-500">
-              GSTIN: {business?.gstin || 'Pending'} • KYC: {business?.kycStatus}
-            </div>
+            {business?.proTier && (
+              <span className="text-xs font-semibold text-light-primary dark:text-dark-primary">Pro</span>
+            )}
           </div>
-        </div>
 
-        <div className="flex items-center gap-2">
-          {(['shifts', 'venues', 'analytics'] as const).map((t) => (
+          <div className="p-2.5 rounded-xl bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline">
+            <p className="text-xs font-semibold truncate">{business?.companyName || 'Loading...'}</p>
+            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate mt-0.5">
+              GSTIN: {business?.gstin || 'Pending'} · {business?.kycStatus}
+            </p>
+          </div>
+
+          <nav className="flex flex-col gap-1 text-sm font-medium">
             <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium capitalize ${
-                tab === t ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
+              onClick={() => setTab('shifts')}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition ${
+                tab === 'shifts'
+                  ? 'bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline/60 dark:border-dark-outline/60 text-light-on-surface dark:text-dark-on-surface'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-background dark:hover:bg-dark-surface-elevated'
               }`}
             >
-              {t}
+              <LayoutDashboard className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+              <span>Operations &amp; Shifts</span>
             </button>
-          ))}
+            <button
+              onClick={() => setTab('venues')}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition ${
+                tab === 'venues'
+                  ? 'bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline/60 dark:border-dark-outline/60 text-light-on-surface dark:text-dark-on-surface'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-background dark:hover:bg-dark-surface-elevated'
+              }`}
+            >
+              <MapPin className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+              <span>Venues &amp; GST</span>
+            </button>
+            <button
+              onClick={() => setTab('analytics')}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition ${
+                tab === 'analytics'
+                  ? 'bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline/60 dark:border-dark-outline/60 text-light-on-surface dark:text-dark-on-surface'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-background dark:hover:bg-dark-surface-elevated'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+              <span>Pro Analytics</span>
+            </button>
+          </nav>
+        </div>
+
+        <div className="pt-4 border-t border-light-outline dark:border-dark-outline flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => document.documentElement.classList.toggle('dark')}
+            className="w-9 h-9 rounded-full bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline flex items-center justify-center"
+            title="Toggle theme"
+          >
+            <SunMoon className="w-4 h-4" />
+          </button>
           <button
             onClick={async () => {
               await logout();
               router.push('/');
             }}
-            className="ml-2 p-2 rounded-lg text-slate-500 hover:bg-slate-100"
-            title="Logout"
+            className="flex-1 py-2 px-3 rounded-full border border-light-outline dark:border-dark-outline text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-3.5 h-3.5" /> Logout
           </button>
         </div>
-      </nav>
+      </aside>
 
-      <main className="max-w-7xl mx-auto p-6 space-y-6">
-        {statusMsg && (
-          <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-sm font-medium">
-            {statusMsg}
+      {/* Main Workspace */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-b border-light-outline/80 dark:border-dark-outline/80 px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight">Operations Overview</h1>
+            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Live staffing, 100m geofence kiosk &amp; split UPI settlement
+            </p>
           </div>
-        )}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="relative">
+              <Search className="w-4 h-4 text-light-on-surface-variant absolute left-3.5 top-2.5" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search shifts or venues"
+                className="min-h-[38px] pl-9 pr-4 rounded-full bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline text-xs focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary"
+              />
+            </div>
+            <div className="flex lg:hidden gap-1.5">
+              {(['shifts', 'venues', 'analytics'] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setTab(t)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold capitalize ${
+                    tab === t ? 'bg-light-primary text-light-on-primary' : 'border border-light-outline'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        </header>
 
-        {tab === 'shifts' && (
-          <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-4 space-y-6">
-              <form
-                onSubmit={handleCreateShift}
-                className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5 shadow-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="font-bold text-lg flex items-center gap-2">
-                    <Plus className="w-5 h-5 text-indigo-600" /> Fast Shift Post
-                  </h2>
-                  <span className="text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-semibold">
-                    Free Posting
-                  </span>
+        <main className="p-6 lg:p-8 max-w-[1280px] space-y-6">
+          {statusMsg && (
+            <div className="p-3.5 rounded-xl bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-xs font-semibold">
+              {statusMsg}
+            </div>
+          )}
+
+          {/* 4-Column Pro KPI Row */}
+          {analytics && (
+            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
+                <div className="flex items-center justify-between text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span>Posted Shifts</span>
+                  <span className="w-2 h-2 rounded-full bg-success" />
                 </div>
+                <p className="text-2xl font-bold font-mono tabular-nums">{analytics.totalShiftsPosted}</p>
+                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {analytics.uniqueWorkersHired} unique workers hired
+                </p>
+              </article>
+              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
+                <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Shift Fill Rate (Pro)
+                </span>
+                <p className="text-2xl font-bold font-mono tabular-nums">{analytics.fillRatePct}%</p>
+                <p className="text-xs text-light-primary dark:text-dark-primary">
+                  {analytics.repeatWorkerRetentionPct}% repeat retention
+                </p>
+              </article>
+              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
+                <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Avg Time-to-Hire
+                </span>
+                <p className="text-2xl font-bold font-mono tabular-nums">{analytics.avgTimeToHireMinutes}m</p>
+                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  AI-ranked candidate feed
+                </p>
+              </article>
+              <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
+                <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Total Staffing Spend
+                </span>
+                <p className="text-2xl font-bold font-mono tabular-nums">₹{analytics.totalSpendInr}</p>
+                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Automated split GST ledger
+                </p>
+              </article>
+            </section>
+          )}
 
-                {templates.length > 0 && (
-                  <select
-                    onChange={(e) => applyTemplate(e.target.value)}
-                    defaultValue=""
-                    className="w-full px-3 py-2 border rounded-xl text-xs bg-slate-50"
-                  >
-                    <option value="" disabled>
-                      Load Saved Template...
-                    </option>
-                    {templates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.templateName} ({t.requiredHeadcount} staff • ₹{t.payRate}/hr)
+          {tab === 'shifts' && (
+            <div className="grid lg:grid-cols-12 gap-6 items-start">
+              {/* Left 4 cols: Fast Shift Poster + Shift List */}
+              <div className="lg:col-span-4 space-y-5">
+                <form
+                  onSubmit={handleCreateShift}
+                  className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-semibold text-base flex items-center gap-1.5">
+                      <Plus className="w-4 h-4 text-light-primary dark:text-dark-primary" /> Fast Shift Post
+                    </h2>
+                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-semibold">
+                      Free Posting
+                    </span>
+                  </div>
+
+                  {templates.length > 0 && (
+                    <select
+                      onChange={(e) => applyTemplate(e.target.value)}
+                      defaultValue=""
+                      className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-xs"
+                    >
+                      <option value="" disabled>
+                        Load Saved Template...
                       </option>
-                    ))}
-                  </select>
-                )}
+                      {templates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.templateName} ({t.requiredHeadcount} staff · ₹{t.payRate}/hr)
+                        </option>
+                      ))}
+                    </select>
+                  )}
 
-                <div>
-                  <label className="text-xs font-semibold text-slate-500">Shift Title</label>
                   <input
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    className="w-full mt-1 px-3 py-2 border rounded-xl text-sm"
+                    placeholder="Shift Title"
+                    className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm"
                     required
                   />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-500">Venue</label>
+                  <div className="grid grid-cols-2 gap-2.5">
                     <select
                       value={venueId}
                       onChange={(e) => setVenueId(e.target.value)}
-                      className="w-full mt-1 px-3 py-2 border rounded-xl text-sm"
+                      className="px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-xs"
                     >
                       {business?.venues?.map((v: any) => (
                         <option key={v.id} value={v.id}>
@@ -367,13 +485,10 @@ export default function BusinessDashboard() {
                         </option>
                       ))}
                     </select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-500">Category</label>
                     <select
                       value={categoryId}
                       onChange={(e) => setCategoryId(e.target.value)}
-                      className="w-full mt-1 px-3 py-2 border rounded-xl text-sm"
+                      className="px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-xs"
                     >
                       {catalog.categories.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -382,429 +497,348 @@ export default function BusinessDashboard() {
                       ))}
                     </select>
                   </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-500">Headcount</label>
+                  <div className="grid grid-cols-2 gap-2.5">
                     <input
                       type="number"
                       min={1}
                       value={headcount}
                       onChange={(e) => setHeadcount(Number(e.target.value))}
-                      className="w-full mt-1 px-3 py-2 border rounded-xl text-sm"
+                      className="px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm font-mono"
                     />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-500">Pay (₹/hr)</label>
                     <input
                       type="number"
                       min={100}
                       value={payRate}
                       onChange={(e) => setPayRate(Number(e.target.value))}
-                      className="w-full mt-1 px-3 py-2 border rounded-xl text-sm"
+                      className="px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm font-mono"
                     />
                   </div>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-500">Role & Duties</label>
                   <textarea
                     rows={2}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="w-full mt-1 px-3 py-2 border rounded-xl text-sm"
+                    className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-xs"
                   />
-                </div>
-                <input
-                  value={templateName}
-                  onChange={(e) => setTemplateName(e.target.value)}
-                  placeholder="Optional: Save as template name"
-                  className="w-full px-3 py-1.5 border rounded-xl text-xs"
-                />
-                <div className="flex items-center justify-between text-sm">
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={instantBook} onChange={(e) => setInstantBook(e.target.checked)} />
-                    Instant Book
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={isSurge} onChange={(e) => setIsSurge(e.target.checked)} />
-                    Weekend Surge
-                  </label>
-                </div>
-                <button className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm">
-                  Publish Shift
-                </button>
-              </form>
-
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
-                <h3 className="font-semibold text-sm text-slate-700">Your Posted Shifts</h3>
-                {shifts.map((s) => (
-                  <div
-                    key={s.id}
-                    onClick={() => setSelectedShiftId(s.id)}
-                    className={`p-3 rounded-xl border cursor-pointer transition ${
-                      activeShift?.id === s.id
-                        ? 'border-indigo-500 bg-indigo-50/50'
-                        : 'border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-sm">{s.title}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 font-medium">{s.status}</span>
-                    </div>
-                    <div className="text-xs text-slate-500 mt-1 flex justify-between">
-                      <span>
-                        {s.filledHeadcount}/{s.requiredHeadcount} filled • ₹{s.payRate}/hr
-                      </span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleClone(s.id);
-                        }}
-                        className="text-indigo-600 hover:underline inline-flex items-center gap-1"
-                      >
-                        <Copy className="w-3 h-3" /> Clone
-                      </button>
-                    </div>
+                  <input
+                    value={templateName}
+                    onChange={(e) => setTemplateName(e.target.value)}
+                    placeholder="Optional: Save as template name"
+                    className="w-full px-3 py-1.5 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-xs"
+                  />
+                  <div className="flex items-center justify-between text-xs">
+                    <label className="flex items-center gap-1.5">
+                      <input type="checkbox" checked={instantBook} onChange={(e) => setInstantBook(e.target.checked)} />
+                      Instant Book
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <input type="checkbox" checked={isSurge} onChange={(e) => setIsSurge(e.target.checked)} />
+                      Weekend Surge
+                    </label>
                   </div>
-                ))}
-              </div>
-            </div>
+                  <button className="w-full min-h-[42px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold text-sm hover:opacity-90">
+                    Publish Shift
+                  </button>
+                </form>
 
-            <div className="lg:col-span-8 space-y-6">
-              {activeShift && (
-                <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-sm">
-                  <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
-                    <div>
-                      <h2 className="text-xl font-bold">{activeShift.title}</h2>
-                      <p className="text-sm text-slate-500 mt-0.5">
-                        {activeShift.venue?.name} • Geofence {activeShift.venue?.geofenceRadiusM}m • Dress:{' '}
-                        {activeShift.dressCode}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        onClick={() => handleFetchToken(activeShift.id)}
-                        className="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5"
-                      >
-                        <QrCode className="w-4 h-4" /> Manager QR / OTP
-                      </button>
-                      <button
-                        onClick={() => handleRequestBackup(activeShift.id)}
-                        className="px-3.5 py-2 rounded-xl bg-amber-500 text-white text-xs font-semibold flex items-center gap-1.5"
-                      >
-                        <AlertTriangle className="w-4 h-4" /> Request Backup
-                      </button>
-                      <button
-                        onClick={() => handleSettle(activeShift.id)}
-                        className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1.5"
-                      >
-                        <CreditCard className="w-4 h-4" /> Settle Split Payout
-                      </button>
-                      {activeShift.payments?.[0] && (
+                <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 space-y-2">
+                  <h3 className="font-semibold text-xs uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Posted Shifts ({filteredShifts.length})
+                  </h3>
+                  {filteredShifts.map((s) => (
+                    <div
+                      key={s.id}
+                      onClick={() => setSelectedShiftId(s.id)}
+                      className={`p-3 rounded-xl border cursor-pointer transition ${
+                        activeShift?.id === s.id
+                          ? 'border-light-primary dark:border-dark-primary bg-light-surface-elevated dark:bg-dark-surface-elevated'
+                          : 'border-light-outline dark:border-dark-outline hover:bg-light-background dark:hover:bg-dark-surface-elevated'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-xs truncate">{s.title}</span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline font-medium">
+                          {s.status}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1 flex justify-between font-mono tabular-nums">
+                        <span>
+                          {s.filledHeadcount}/{s.requiredHeadcount} filled · ₹{s.payRate}/hr
+                        </span>
                         <button
-                          onClick={() => handlePrintInvoice(activeShift.payments[0].id)}
-                          className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold flex items-center gap-1.5"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleClone(s.id);
+                          }}
+                          className="text-light-primary dark:text-dark-primary hover:underline inline-flex items-center gap-1 font-sans"
                         >
-                          <FileText className="w-4 h-4" /> GST Invoice
+                          <Copy className="w-3 h-3" /> Clone
                         </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {tokenInfo && tokenInfo.shiftId === activeShift.id && (
-                    <div className="p-4 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-6">
-                      <div className="space-y-1">
-                        <div className="text-xs uppercase tracking-wider text-indigo-300 font-semibold">
-                          On-Site Attendance Kiosk (Rotates every 60s)
-                        </div>
-                        <div className="text-3xl font-mono font-bold tracking-widest">OTP: {tokenInfo.otp}</div>
-                        <div className="text-xs text-slate-400">
-                          Valid for {tokenInfo.expiresInSeconds}s • Requires GPS within {tokenInfo.geofenceRadiusM}m
-                        </div>
-                      </div>
-                      <div className="bg-white p-2.5 rounded-xl">
-                        <QRCodeSVG value={tokenInfo.qrPayload} size={110} />
                       </div>
                     </div>
-                  )}
-
-                  <div>
-                    <h3 className="font-semibold text-sm text-slate-700 mb-3 flex items-center gap-2">
-                      <Users className="w-4 h-4 text-indigo-600" />
-                      Applicants & Live Roster ({activeShift.applications?.length || 0})
-                    </h3>
-                    <div className="space-y-2.5">
-                      {activeShift.applications?.map((app: any) => (
-                        <div
-                          key={app.id}
-                          className="p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3"
-                        >
-                          <div>
-                            <div className="font-semibold text-sm flex items-center gap-2">
-                              {app.worker?.fullName}
-                              {app.worker?.verifiedBadge && (
-                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-                                  Verified Worker
-                                </span>
-                              )}
-                              <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
-                                Match {app.matchScore}%
-                              </span>
-                            </div>
-                            <div className="text-xs text-slate-500 mt-0.5">
-                              Reliability {app.worker?.reliabilityScore} • {app.worker?.completedShifts} shifts • ★{' '}
-                              {app.worker?.avgRating} • Status: <strong>{app.status}</strong>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {app.status === 'APPLIED' && (
-                              <>
-                                <button
-                                  onClick={() => handleDecision(activeShift.id, app.id, 'CONFIRMED')}
-                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium"
-                                >
-                                  Accept
-                                </button>
-                                <button
-                                  onClick={() => handleDecision(activeShift.id, app.id, 'STANDBY')}
-                                  className="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-medium"
-                                >
-                                  Standby
-                                </button>
-                                <button
-                                  onClick={() => handleDecision(activeShift.id, app.id, 'REJECTED')}
-                                  className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium"
-                                >
-                                  Reject
-                                </button>
-                              </>
-                            )}
-                            {app.status === 'CHECKED_OUT' && (
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  placeholder="OT min"
-                                  value={overtimeMap[app.id]?.minutes || ''}
-                                  onChange={(e) =>
-                                    setOvertimeMap({
-                                      ...overtimeMap,
-                                      [app.id]: { minutes: e.target.value, reason: overtimeMap[app.id]?.reason || '' },
-                                    })
-                                  }
-                                  className="w-20 px-2 py-1 border rounded-lg text-xs"
-                                />
-                                <input
-                                  placeholder="OT reason"
-                                  value={overtimeMap[app.id]?.reason || ''}
-                                  onChange={(e) =>
-                                    setOvertimeMap({
-                                      ...overtimeMap,
-                                      [app.id]: { minutes: overtimeMap[app.id]?.minutes || '0', reason: e.target.value },
-                                    })
-                                  }
-                                  className="w-28 px-2 py-1 border rounded-lg text-xs"
-                                />
-                                <button
-                                  onClick={() => handleApproveHours(app)}
-                                  className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium flex items-center gap-1"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                                </button>
-                              </div>
-                            )}
-                            {app.status === 'SETTLED' && (
-                              <button
-                                onClick={() => setRatingApp(app)}
-                                className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium flex items-center gap-1"
-                              >
-                                <Star className="w-3.5 h-3.5" /> Rate Worker
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                      {(!activeShift.applications || activeShift.applications.length === 0) && (
-                        <div className="text-sm text-slate-500 py-6 text-center border border-dashed rounded-xl">
-                          Waiting for verified workers nearby to apply.
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  ))}
                 </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {tab === 'venues' && (
-          <div className="grid md:grid-cols-2 gap-6">
-            <form onSubmit={handleCreateVenue} className="bg-white rounded-2xl border p-6 space-y-4">
-              <h2 className="font-bold text-lg flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-indigo-600" /> Add Branch / Venue Geofence
-              </h2>
-              <input
-                placeholder="Venue Name"
-                value={vName}
-                onChange={(e) => setVName(e.target.value)}
-                className="w-full px-3 py-2 border rounded-xl text-sm"
-                required
-              />
-              <input
-                placeholder="Street Address"
-                value={vAddr}
-                onChange={(e) => setVAddr(e.target.value)}
-                className="w-full px-3 py-2 border rounded-xl text-sm"
-                required
-              />
-              <div className="grid grid-cols-3 gap-2">
-                <input value={vLat} onChange={(e) => setVLat(e.target.value)} className="px-3 py-2 border rounded-xl text-sm" />
-                <input value={vLng} onChange={(e) => setVLng(e.target.value)} className="px-3 py-2 border rounded-xl text-sm" />
-                <input value={vRadius} onChange={(e) => setVRadius(e.target.value)} className="px-3 py-2 border rounded-xl text-sm" />
               </div>
-              <button className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">
-                Save Venue
-              </button>
-            </form>
 
-            <div className="space-y-6">
-              <form onSubmit={handleSubmitGstKyc} className="bg-white rounded-2xl border p-6 space-y-3">
-                <h2 className="font-bold text-lg">GSTIN & Business Verification</h2>
-                <input
-                  value={gstinInput}
-                  onChange={(e) => setGstinInput(e.target.value)}
-                  placeholder="15-character GSTIN (e.g. 29AABCR1234F1Z5)"
-                  className="w-full px-3 py-2 border rounded-xl text-sm uppercase"
-                  required
-                />
-                <button className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">
-                  Submit GST for Verification
+              {/* Right 8 cols: Live Roster + Kiosk + Split Settlement */}
+              <div className="lg:col-span-8 space-y-5">
+                {activeShift && (
+                  <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 space-y-5">
+                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-light-outline dark:border-dark-outline pb-4">
+                      <div>
+                        <h2 className="text-lg font-bold">{activeShift.title}</h2>
+                        <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                          {activeShift.venue?.name} · Geofence {activeShift.venue?.geofenceRadiusM}m · Dress:{' '}
+                          {activeShift.dressCode}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => handleFetchToken(activeShift.id)}
+                          className="px-3.5 py-2 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          <QrCode className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" /> On-Site Kiosk
+                        </button>
+                        <button
+                          onClick={() => handleRequestBackup(activeShift.id)}
+                          className="px-3.5 py-2 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5" /> Request Backup
+                        </button>
+                        <button
+                          onClick={() => handleSettle(activeShift.id)}
+                          className="px-4 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" /> Settle Split Payout
+                        </button>
+                        {activeShift.payments?.[0] && (
+                          <button
+                            onClick={() => handlePrintInvoice(activeShift.payments[0].id)}
+                            className="px-3.5 py-2 rounded-full border border-light-outline dark:border-dark-outline text-xs font-semibold flex items-center gap-1.5"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> GST Invoice
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {tokenInfo && tokenInfo.shiftId === activeShift.id && (
+                      <div className="p-4 rounded-xl bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-6">
+                        <div className="space-y-1">
+                          <div className="text-xs font-semibold text-light-primary dark:text-dark-primary">
+                            On-Site Kiosk · Rotates in {tokenInfo.expiresInSeconds}s
+                          </div>
+                          <div className="text-3xl font-mono font-bold tracking-widest tabular-nums">
+                            {tokenInfo.otp}
+                          </div>
+                          <div className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {tokenInfo.geofenceRadiusM}m GPS geofence enforced
+                          </div>
+                        </div>
+                        <div className="bg-white p-2 rounded-lg border border-light-outline">
+                          <QRCodeSVG value={tokenInfo.qrPayload} size={104} />
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <h3 className="font-semibold text-xs uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant mb-3 flex items-center gap-1.5">
+                        <Users className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+                        Applicants &amp; Live Roster ({activeShift.applications?.length || 0})
+                      </h3>
+                      <div className="space-y-2.5">
+                        {activeShift.applications?.map((app: any) => (
+                          <div
+                            key={app.id}
+                            className="p-3.5 rounded-xl border border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-3"
+                          >
+                            <div>
+                              <div className="font-semibold text-sm flex items-center gap-2">
+                                {app.worker?.fullName}
+                                {app.worker?.verifiedBadge && (
+                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container">
+                                    Verified
+                                  </span>
+                                )}
+                                <span className="text-[11px] font-mono text-light-primary dark:text-dark-primary tabular-nums">
+                                  {app.matchScore}% match
+                                </span>
+                              </div>
+                              <div className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 tabular-nums">
+                                Reliability {app.worker?.reliabilityScore} · {app.worker?.completedShifts} shifts · ★{' '}
+                                {app.worker?.avgRating} · <strong>{app.status}</strong>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {app.status === 'APPLIED' && (
+                                <>
+                                  <button
+                                    onClick={() => handleDecision(activeShift.id, app.id, 'CONFIRMED')}
+                                    className="px-3.5 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold"
+                                  >
+                                    Accept
+                                  </button>
+                                  <button
+                                    onClick={() => handleDecision(activeShift.id, app.id, 'STANDBY')}
+                                    className="px-3 py-1.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container text-xs font-semibold"
+                                  >
+                                    Standby
+                                  </button>
+                                  <button
+                                    onClick={() => handleDecision(activeShift.id, app.id, 'REJECTED')}
+                                    className="px-3 py-1.5 rounded-full border border-light-outline dark:border-dark-outline text-xs font-medium"
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              )}
+                              {app.status === 'CHECKED_OUT' && (
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    placeholder="OT min"
+                                    value={overtimeMap[app.id]?.minutes || ''}
+                                    onChange={(e) =>
+                                      setOvertimeMap({
+                                        ...overtimeMap,
+                                        [app.id]: { minutes: e.target.value, reason: overtimeMap[app.id]?.reason || '' },
+                                      })
+                                    }
+                                    className="w-20 px-2.5 py-1 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-lg text-xs font-mono"
+                                  />
+                                  <input
+                                    placeholder="OT reason"
+                                    value={overtimeMap[app.id]?.reason || ''}
+                                    onChange={(e) =>
+                                      setOvertimeMap({
+                                        ...overtimeMap,
+                                        [app.id]: { minutes: overtimeMap[app.id]?.minutes || '0', reason: e.target.value },
+                                      })
+                                    }
+                                    className="w-28 px-2.5 py-1 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-lg text-xs"
+                                  />
+                                  <button
+                                    onClick={() => handleApproveHours(app)}
+                                    className="px-3.5 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold flex items-center gap-1"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                                  </button>
+                                </div>
+                              )}
+                              {app.status === 'SETTLED' && (
+                                <button
+                                  onClick={() => setRatingApp(app)}
+                                  className="px-3.5 py-1.5 rounded-full border border-light-outline dark:border-dark-outline text-xs font-semibold flex items-center gap-1"
+                                >
+                                  <Star className="w-3.5 h-3.5 text-warning" /> Rate Worker
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                        {(!activeShift.applications || activeShift.applications.length === 0) && (
+                          <div className="text-xs text-light-on-surface-variant py-6 text-center border border-dashed border-light-outline dark:border-dark-outline rounded-xl">
+                            Waiting for verified workers nearby to apply.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'venues' && (
+            <div className="grid md:grid-cols-2 gap-6">
+              <form onSubmit={handleCreateVenue} className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 space-y-4">
+                <h2 className="font-bold text-base flex items-center gap-2">
+                  <MapPin className="w-5 h-5 text-light-primary dark:text-dark-primary" /> Add Branch / Venue Geofence
+                </h2>
+                <input placeholder="Venue Name" value={vName} onChange={(e) => setVName(e.target.value)} className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm" required />
+                <input placeholder="Street Address" value={vAddr} onChange={(e) => setVAddr(e.target.value)} className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm" required />
+                <div className="grid grid-cols-3 gap-2">
+                  <input value={vLat} onChange={(e) => setVLat(e.target.value)} className="px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm font-mono" />
+                  <input value={vLng} onChange={(e) => setVLng(e.target.value)} className="px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm font-mono" />
+                  <input value={vRadius} onChange={(e) => setVRadius(e.target.value)} className="px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm font-mono" />
+                </div>
+                <button className="px-5 py-2.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-sm font-semibold">
+                  Save Venue
                 </button>
               </form>
 
-              <div className="bg-white rounded-2xl border p-6 space-y-3">
-                <h2 className="font-bold text-lg flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-indigo-600" /> Active Venues ({business?.venues?.length || 0})
-                </h2>
-                {business?.venues?.map((v: any) => (
-                  <div key={v.id} className="p-3.5 rounded-xl border bg-slate-50">
-                    <div className="font-semibold text-sm">{v.name}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">{v.address}</div>
-                    <div className="text-xs text-indigo-600 mt-1">
-                      GPS ({v.lat}, {v.lng}) • Geofence {v.geofenceRadiusM}m
+              <div className="space-y-6">
+                <form onSubmit={handleSubmitGstKyc} className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 space-y-3">
+                  <h2 className="font-bold text-base">GSTIN &amp; Business Verification</h2>
+                  <input value={gstinInput} onChange={(e) => setGstinInput(e.target.value)} placeholder="15-character GSTIN" className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm font-mono uppercase" required />
+                  <button className="px-5 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold">
+                    Submit GST for Verification
+                  </button>
+                </form>
+
+                <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 space-y-3">
+                  <h2 className="font-bold text-base flex items-center gap-2">
+                    <Building2 className="w-5 h-5 text-light-primary dark:text-dark-primary" /> Active Venues ({business?.venues?.length || 0})
+                  </h2>
+                  {business?.venues?.map((v: any) => (
+                    <div key={v.id} className="p-3.5 rounded-xl border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-surface-elevated">
+                      <div className="font-semibold text-sm">{v.name}</div>
+                      <div className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">{v.address}</div>
+                      <div className="text-xs text-light-primary dark:text-dark-primary mt-1 font-mono tabular-nums">
+                        ({v.lat}, {v.lng}) · Geofence {v.geofenceRadiusM}m
+                      </div>
                     </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {invoiceModal && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+              <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline max-w-lg w-full p-6 space-y-4">
+                <h3 className="text-lg font-bold">GST Split Settlement Receipt</h3>
+                <div className="text-sm space-y-2 border-y border-light-outline dark:border-dark-outline py-3 tabular-nums">
+                  <div className="flex justify-between"><span>Invoice #</span><strong className="font-mono">{invoiceModal.payment.invoiceNumber}</strong></div>
+                  <div className="flex justify-between"><span>Gross Worker Wages</span><span className="font-mono">₹{invoiceModal.payment.grossWageAmount}</span></div>
+                  <div className="flex justify-between"><span>Platform Fee ({invoiceModal.feePercentApplied}%)</span><span className="font-mono">₹{invoiceModal.payment.platformFeeAmount}</span></div>
+                  <div className="flex justify-between"><span>GST (18% on fee)</span><span className="font-mono">₹{invoiceModal.payment.gstOnFeeAmount}</span></div>
+                  <div className="flex justify-between font-bold text-base pt-2 border-t border-light-outline dark:border-dark-outline">
+                    <span>Total Settled</span><span className="font-mono">₹{invoiceModal.payment.totalPaidAmount}</span>
                   </div>
-                ))}
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => handlePrintInvoice(invoiceModal.payment.id)} className="flex-1 py-2.5 rounded-full border border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold text-sm">
+                    Print / Save PDF Invoice
+                  </button>
+                  <button onClick={() => setInvoiceModal(null)} className="flex-1 py-2.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold text-sm">
+                    Close
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {tab === 'analytics' && analytics && (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-2xl border">
-              <div className="text-xs text-slate-500 flex items-center gap-1">
-                <BarChart3 className="w-3.5 h-3.5" /> Shift Fill Rate
-              </div>
-              <div className="text-3xl font-bold mt-2">{analytics.fillRatePct}%</div>
-            </div>
-            <div className="bg-white p-5 rounded-2xl border">
-              <div className="text-xs text-slate-500">Avg Time-to-Hire</div>
-              <div className="text-3xl font-bold mt-2">{analytics.avgTimeToHireMinutes}m</div>
-            </div>
-            <div className="bg-white p-5 rounded-2xl border">
-              <div className="text-xs text-slate-500">Total Staffing Spend</div>
-              <div className="text-3xl font-bold mt-2">₹{analytics.totalSpendInr}</div>
-            </div>
-            <div className="bg-white p-5 rounded-2xl border">
-              <div className="text-xs text-slate-500">Repeat Worker Retention</div>
-              <div className="text-3xl font-bold mt-2">{analytics.repeatWorkerRetentionPct}%</div>
-            </div>
-          </div>
-        )}
-
-        {invoiceModal && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4">
-              <h3 className="text-lg font-bold">GST Split Settlement Receipt</h3>
-              <div className="text-sm space-y-1.5 border-y py-3">
-                <div className="flex justify-between">
-                  <span>Invoice #</span>
-                  <strong>{invoiceModal.payment.invoiceNumber}</strong>
+          {ratingApp && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+              <form onSubmit={handleSubmitRating} className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline max-w-md w-full p-6 space-y-4">
+                <h3 className="text-lg font-bold">Rate {ratingApp.worker?.fullName}</h3>
+                <select value={ratingStars} onChange={(e) => setRatingStars(Number(e.target.value))} className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm">
+                  {[5, 4, 3, 2, 1].map((n) => (
+                    <option key={n} value={n}>{n} Stars</option>
+                  ))}
+                </select>
+                <textarea value={ratingComment} onChange={(e) => setRatingComment(e.target.value)} rows={3} className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm" />
+                <div className="flex gap-2">
+                  <button className="flex-1 py-2.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-sm font-semibold">Submit Review</button>
+                  <button type="button" onClick={() => setRatingApp(null)} className="px-4 py-2.5 rounded-full border border-light-outline dark:border-dark-outline text-sm">Cancel</button>
                 </div>
-                <div className="flex justify-between">
-                  <span>Gross Worker Wages</span>
-                  <span>₹{invoiceModal.payment.grossWageAmount}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Platform Fee ({invoiceModal.feePercentApplied}%)</span>
-                  <span>₹{invoiceModal.payment.platformFeeAmount}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>GST (18% on fee)</span>
-                  <span>₹{invoiceModal.payment.gstOnFeeAmount}</span>
-                </div>
-                <div className="flex justify-between font-bold text-base pt-2 border-t">
-                  <span>Total Settled</span>
-                  <span>₹{invoiceModal.payment.totalPaidAmount}</span>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => handlePrintInvoice(invoiceModal.payment.id)}
-                  className="flex-1 py-2.5 rounded-xl border border-indigo-600 text-indigo-700 font-semibold text-sm"
-                >
-                  Print / Save PDF Invoice
-                </button>
-                <button
-                  onClick={() => setInvoiceModal(null)}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
-                >
-                  Close
-                </button>
-              </div>
+              </form>
             </div>
-          </div>
-        )}
-
-        {ratingApp && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <form onSubmit={handleSubmitRating} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
-              <h3 className="text-lg font-bold">Rate {ratingApp.worker?.fullName}</h3>
-              <select
-                value={ratingStars}
-                onChange={(e) => setRatingStars(Number(e.target.value))}
-                className="w-full px-3 py-2 border rounded-xl text-sm"
-              >
-                {[5, 4, 3, 2, 1].map((n) => (
-                  <option key={n} value={n}>
-                    {n} Stars
-                  </option>
-                ))}
-              </select>
-              <textarea
-                value={ratingComment}
-                onChange={(e) => setRatingComment(e.target.value)}
-                rows={3}
-                className="w-full px-3 py-2 border rounded-xl text-sm"
-              />
-              <div className="flex gap-2">
-                <button className="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">
-                  Submit Review
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRatingApp(null)}
-                  className="px-4 py-2 rounded-xl border text-sm"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-      </main>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,345 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Worker Alerts &amp; Status — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass {
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 8px 24px rgba(0, 0, 0, 0.08);
+    }
+    .dark .liquid-glass {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .liquid-glass-subtle {
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      backdrop-filter: blur(18px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+    .dark .liquid-glass-subtle {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-background dark:bg-dark-background pb-[120px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Liquid Glass Sticky Header -->
+    <header class="sticky top-0 z-20 bg-light-background/80 dark:bg-dark-background/80 liquid-glass-subtle border-b border-light-outline/60 dark:border-dark-outline/60 px-page-margin pt-4 pb-4 flex flex-col gap-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h1 class="font-headline text-headline-lg-mobile text-light-on-background dark:text-dark-on-background" data-design-text-token="headline-lg-mobile">Alerts &amp; Status</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Push &amp; WhatsApp shift updates</p>
+        </div>
+        <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[19px]" aria-hidden="true">contrast</span>
+        </button>
+      </div>
+
+      <!-- State Preview Switcher (Live / Skeleton / Empty / Offline) -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-0.5" role="tablist" aria-label="View state">
+        <button type="button" id="state-btn-live" onclick="setAlertState(&#39;live&#39;)" role="tab" aria-selected="true" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Live (5)</button>
+        <button type="button" id="state-btn-loading" onclick="setAlertState(&#39;loading&#39;)" role="tab" aria-selected="false" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">Loading</button>
+        <button type="button" id="state-btn-empty" onclick="setAlertState(&#39;empty&#39;)" role="tab" aria-selected="false" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">Empty</button>
+        <button type="button" id="state-btn-offline" onclick="setAlertState(&#39;offline&#39;)" role="tab" aria-selected="false" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">Offline</button>
+      </div>
+    </header>
+
+    <!-- Offline Banner (Shown in Offline state) -->
+    <div id="offline-banner" class="hidden mx-page-margin mt-4 rounded-md bg-light-warning-container dark:bg-dark-warning-container border border-warning/40 px-4 py-3 flex items-center justify-between gap-3" role="status">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="material-symbols-outlined text-[18px] text-light-on-warning-container dark:text-dark-on-warning-container shrink-0" aria-hidden="true">wifi_off</span>
+        <p class="font-body text-body-sm text-light-on-warning-container dark:text-dark-on-warning-container">Offline · Showing cached alerts</p>
+      </div>
+      <button type="button" onclick="setAlertState(&#39;live&#39;)" class="font-label text-label-sm text-light-on-warning-container dark:text-dark-on-warning-container underline shrink-0">Retry</button>
+    </div>
+
+    <!-- Live Alerts Panel -->
+    <main id="panel-live" class="flex-1 px-page-margin pt-6 flex flex-col gap-5">
+
+      <!-- T-2h Lock-In Reminder Card -->
+      <article class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-primary dark:border-dark-primary p-5 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="inline-flex items-center gap-1.5 font-label text-label-sm text-light-primary dark:text-dark-primary">
+            <span class="w-2 h-2 rounded-full bg-success"></span>
+            <span>T-2h Lock-In Reminder</span>
+          </span>
+          <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Just now</span>
+        </div>
+        <div>
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Barista Support</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5" data-design-text-token="body-sm">Third Wave Coffee · Starts at 3:30 PM. Confirm lock-in to keep your spot.</p>
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <button type="button" onclick="this.textContent=&#39;Lock-In Confirmed&#39;; this.disabled=true;" class="flex-1 min-h-[44px] px-4 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg disabled:opacity-75">
+            Confirm Lock-In
+          </button>
+          <a href="../worker-checkin/WorkerCheckIn.html" class="min-h-[44px] px-4 py-2 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-lg inline-flex items-center">
+            Check In
+          </a>
+        </div>
+      </article>
+
+      <!-- Application Status Tracker -->
+      <section class="flex flex-col gap-3">
+        <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Application Statuses</h2>
+
+        <!-- Confirmed -->
+        <article class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">Banquet Server</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Taj West End · Tomorrow 5:00 PM</p>
+          </div>
+          <span class="shrink-0 px-3 py-1 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-label text-label-sm">Confirmed</span>
+        </article>
+
+        <!-- Shortlisted -->
+        <article class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">Event Setup Crew</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Bangalore Intl. Centre · Sat 9:00 AM</p>
+          </div>
+          <span class="shrink-0 px-3 py-1 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">Shortlisted</span>
+        </article>
+
+        <!-- Standby Pool -->
+        <article class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">Dark Store Packer</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Zepto Hub · Thu 7:00 AM</p>
+          </div>
+          <span class="shrink-0 px-3 py-1 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm">Standby</span>
+        </article>
+
+        <!-- Applied -->
+        <article class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">Retail Billing Desk</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Westside Indiranagar · Sun 11:00 AM</p>
+          </div>
+          <span class="shrink-0 px-3 py-1 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">Applied</span>
+        </article>
+
+        <!-- Rejected -->
+        <article class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">VIP Lounge Host</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-sm">The Leela Palace · Spots filled</p>
+          </div>
+          <span class="shrink-0 px-3 py-1 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">Rejected</span>
+        </article>
+      </section>
+    </main>
+
+    <!-- Loading Skeleton Panel -->
+    <main id="panel-loading" class="hidden flex-1 px-page-margin pt-6 flex flex-col gap-4" aria-busy="true" aria-label="Loading alerts">
+      <div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-3 animate-pulse">
+        <div class="h-3 w-32 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated"></div>
+        <div class="h-5 w-48 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated"></div>
+        <div class="h-3.5 w-full rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated"></div>
+        <div class="h-11 w-full rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated mt-1"></div>
+      </div>
+      <div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex items-center justify-between gap-3 animate-pulse">
+        <div class="flex flex-col gap-2 flex-1">
+          <div class="h-4 w-36 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated"></div>
+          <div class="h-3 w-48 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated"></div>
+        </div>
+        <div class="h-6 w-20 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated"></div>
+      </div>
+      <div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex items-center justify-between gap-3 animate-pulse">
+        <div class="flex flex-col gap-2 flex-1">
+          <div class="h-4 w-40 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated"></div>
+          <div class="h-3 w-44 rounded-DEFAULT bg-light-surface-elevated dark:bg-dark-surface-elevated"></div>
+        </div>
+        <div class="h-6 w-20 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated"></div>
+      </div>
+    </main>
+
+    <!-- Empty State Panel -->
+    <main id="panel-empty" class="hidden flex-1 px-page-margin pt-12 flex flex-col items-center text-center gap-4">
+      <div class="w-14 h-14 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[26px]" aria-hidden="true">notifications_none</span>
+      </div>
+      <div class="flex flex-col gap-1 max-w-[260px]">
+        <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">All caught up</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Shift reminders, shortlist updates, and payout confirmations will appear here.</p>
+      </div>
+      <a href="../worker-shift-feed/WorkerShiftFeed.html" class="min-h-[44px] px-6 py-2.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg inline-flex items-center">
+        Browse Nearby Shifts
+      </a>
+    </main>
+
+    <!-- Floating Apple iOS-Inspired Liquid Glass Navigation Bar -->
+    <nav aria-label="Worker navigation" class="fixed bottom-4 left-4 right-4 max-w-[358px] mx-auto rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass border border-light-outline/80 dark:border-dark-outline/80 px-2 py-1.5 grid grid-cols-5 z-30">
+      <a href="../worker-shift-feed/WorkerShiftFeed.html" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">work</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Shifts</span>
+      </a>
+      <a href="../worker-checkin/WorkerCheckIn.html" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">calendar_today</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Schedule</span>
+      </a>
+      <a href="../worker-wallet/WorkerWallet.html" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">account_balance_wallet</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Wallet</span>
+      </a>
+      <a href="#" aria-current="page" class="min-h-[48px] rounded-full bg-light-primary-container/70 dark:bg-dark-surface-elevated/90 flex flex-col items-center justify-center gap-0.5 text-light-primary dark:text-dark-primary">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">notifications</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Alerts</span>
+      </a>
+      <a href="../worker-profile/WorkerProfile.html" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">person</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Profile</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    function setAlertState(mode) {
+      const live = document.getElementById('panel-live');
+      const loading = document.getElementById('panel-loading');
+      const empty = document.getElementById('panel-empty');
+      const offline = document.getElementById('offline-banner');
+
+      live.classList.toggle('hidden', mode !== 'live' && mode !== 'offline');
+      loading.classList.toggle('hidden', mode !== 'loading');
+      empty.classList.toggle('hidden', mode !== 'empty');
+      offline.classList.toggle('hidden', mode !== 'offline');
+
+      ['live', 'loading', 'empty', 'offline'].forEach(k => {
+        const btn = document.getElementById('state-btn-' + k);
+        if (k === mode) {
+          btn.className = 'shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm';
+          btn.setAttribute('aria-selected', 'true');
+        } else {
+          btn.className = 'shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm';
+          btn.setAttribute('aria-selected', 'false');
+        }
+      });
+    }
+  </script>
+
+
+</body></html>

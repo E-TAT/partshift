@@ -1,0 +1,217 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PARTSHIFT — On-Demand Hyperlocal Shift Staffing</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass-subtle { -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65); }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Public Header -->
+    <header class="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-b border-light-outline/80 dark:border-dark-outline/80 px-6 lg:px-12 py-4 flex flex-wrap items-center justify-between gap-4">
+      <a href="#" class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-headline text-label-lg">P</div>
+        <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight">PARTSHIFT</span>
+      </a>
+      <nav aria-label="Public navigation" class="flex items-center gap-6 flex-wrap text-label-lg font-label">
+        <a href="../public-roles/PublicRoles.html" class="text-light-on-surface/80 hover:text-light-on-surface dark:text-dark-on-surface/80">For Workers &amp; Businesses</a>
+        <a href="../public-how-about/PublicHowAbout.html" class="text-light-on-surface/80 hover:text-light-on-surface dark:text-dark-on-surface/80">How It Works</a>
+        <a href="../public-support-legal/PublicSupportLegal.html" class="text-light-on-surface/80 hover:text-light-on-surface dark:text-dark-on-surface/80">FAQ &amp; Contact</a>
+      </nav>
+      <div class="flex items-center gap-2.5">
+        <a href="../worker-auth/WorkerAuth.html" class="min-h-[40px] px-4 rounded-full border border-light-outline dark:border-dark-outline font-label text-label-lg inline-flex items-center">Find Shifts</a>
+        <a href="../business-auth-onboarding/BusinessAuthOnboarding.html" class="min-h-[40px] px-4 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg inline-flex items-center">Hire Staff</a>
+      </div>
+    </header>
+
+    <!-- Hero -->
+    <main class="flex-1 max-w-[1200px] w-full mx-auto px-6 lg:px-12 py-16 flex flex-col gap-16">
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+        <div class="flex flex-col gap-6">
+          <span class="self-start px-3 py-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-primary dark:text-dark-primary">Hyperlocal On-Demand Shift Staffing</span>
+          <h1 class="font-headline text-display-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="display-lg">Verified shift staffing, settled in real time.</h1>
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">PARTSHIFT connects 18+ KYC-verified workers with local hospitality, catering, events, retail, and warehouse businesses—with 100m geofenced check-in and direct UPI payouts.</p>
+          <div class="flex flex-wrap gap-3">
+            <a href="../worker-auth/WorkerAuth.html" class="min-h-[48px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg inline-flex items-center">Find Shifts (0% Fee)</a>
+            <a href="../business-auth-onboarding/BusinessAuthOnboarding.html" class="min-h-[48px] px-6 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-lg inline-flex items-center">Post a Shift Free</a>
+          </div>
+        </div>
+
+        <!-- Solid Trust Summary Card -->
+        <div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 flex flex-col gap-4">
+          <div class="flex items-center justify-between border-b border-light-outline dark:border-dark-outline pb-3">
+            <span class="font-title text-title-md">Live Shift Marketplace</span>
+            <span class="font-label text-label-sm text-light-primary tabular-nums">94.2% Fill Rate</span>
+          </div>
+          <div class="flex items-center justify-between p-4 rounded-md bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline">
+            <div>
+              <p class="font-title text-title-md">Banquet Server · Taj West End</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant">1.8 km · Instant Book · 18+ Verified</p>
+            </div>
+            <span class="font-headline text-headline-md text-light-primary tabular-nums">₹240/hr</span>
+          </div>
+          <div class="flex items-center justify-between p-4 rounded-md bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline">
+            <div>
+              <p class="font-title text-title-md">Dark Store Packer · Zepto Hub</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant">2.4 km · 5 spots left</p>
+            </div>
+            <span class="font-headline text-headline-md tabular-nums">₹220/hr</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3 Core Pillars -->
+      <section class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <article class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 flex flex-col gap-2">
+          <span class="material-symbols-outlined text-[24px] text-light-primary" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">verified_user</span>
+          <h2 class="font-title text-title-md">Universal 18+ KYC</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Aadhaar or PAN verification with live selfie liveness check—no college ID required.</p>
+        </article>
+        <article class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 flex flex-col gap-2">
+          <span class="material-symbols-outlined text-[24px] text-light-primary" aria-hidden="true">qr_code_scanner</span>
+          <h2 class="font-title text-title-md">Anti-Proxy Attendance</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">100m GPS geofence paired with a rotating 60-second QR code and 4-digit manager OTP.</p>
+        </article>
+        <article class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 flex flex-col gap-2">
+          <span class="material-symbols-outlined text-[24px] text-light-primary" aria-hidden="true">account_balance_wallet</span>
+          <h2 class="font-title text-title-md">Automated Split UPI</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Businesses pay one GST invoice; worker wages route directly to verified UPI IDs.</p>
+        </article>
+      </section>
+    </main>
+
+    <footer class="border-t border-light-outline dark:border-dark-outline px-6 lg:px-12 py-6 flex flex-wrap items-center justify-between gap-4 text-body-sm text-light-on-surface-variant">
+      <span>© PARTSHIFT · Bengaluru, India</span>
+      <div class="flex gap-6">
+        <a href="../public-how-about/PublicHowAbout.html">About</a>
+        <a href="../public-support-legal/PublicSupportLegal.html">FAQ &amp; Contact</a>
+        <a href="../public-support-legal/PublicSupportLegal.html">Terms &amp; Privacy</a>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

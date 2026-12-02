@@ -1,0 +1,295 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Android Admin Ops (M3) — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass-subtle {
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      backdrop-filter: blur(18px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-background pb-[104px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Android Edge-to-Edge Status & M3 Top App Bar (Liquid Glass) -->
+    <header class="sticky top-0 z-20 bg-light-surface/85 liquid-glass-subtle border-b border-light-outline/80 px-page-margin pt-3 pb-3.5 flex flex-col gap-3">
+      <div class="flex items-center justify-between text-label-sm text-light-on-surface-variant tabular-nums">
+        <span>9:41</span>
+        <span class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">signal_cellular_alt</span>
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">wifi</span>
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">battery_full</span>
+        </span>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <span class="font-label text-label-sm text-light-primary" data-design-text-token="label-sm">Admin Ops · 2FA Active</span>
+          <h1 class="font-headline text-headline-lg-mobile text-light-on-surface truncate" data-design-text-token="headline-lg-mobile">Operations Console</h1>
+        </div>
+        <span class="shrink-0 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm tabular-nums">14 Queue</span>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-5 flex flex-col gap-5">
+
+      <!-- TAB 1: KYC QUEUE -->
+      <section id="admin-tab-kyc" class="flex flex-col gap-4">
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="rounded-lg bg-light-surface border border-light-outline p-3.5">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Pending KYC</p>
+            <p class="font-headline text-headline-md text-light-on-surface tabular-nums mt-0.5">14</p>
+          </div>
+          <div class="rounded-lg bg-light-surface border border-light-outline p-3.5">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Disputes</p>
+            <p class="font-headline text-headline-md text-light-on-surface tabular-nums mt-0.5">3</p>
+          </div>
+          <div class="rounded-lg bg-light-surface border border-light-outline p-3.5">
+            <p class="font-label text-label-sm text-light-on-surface-variant">AI Flags</p>
+            <p class="font-headline text-headline-md text-light-on-surface tabular-nums mt-0.5">2</p>
+          </div>
+        </div>
+
+        <article class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm tabular-nums">98% Face Match</span>
+              <h2 class="font-headline text-headline-md text-light-on-surface mt-2 truncate">Rohan Kulkarni</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Aadhaar **** 4821 · 18+ Verified · BLR</p>
+            </div>
+            <span class="material-symbols-outlined text-[28px] text-light-primary shrink-0" aria-hidden="true">verified_user</span>
+          </div>
+          <div class="flex gap-2.5">
+            <button type="button" onclick="this.textContent=&#39;Rejected&#39;;" class="flex-1 min-h-[44px] rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">Reject</button>
+            <button type="button" onclick="this.textContent=&#39;Approved&#39;; this.disabled=true;" class="flex-1 min-h-[44px] rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Approve KYC</button>
+          </div>
+        </article>
+      </section>
+
+      <!-- TAB 2: DISPUTES & ESCROW -->
+      <section id="admin-tab-disputes" class="hidden flex flex-col gap-4">
+        <article class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm">Payout Hold · ₹1,440</span>
+              <h2 class="font-headline text-headline-md text-light-on-surface mt-2 truncate">Shift #PS-8821</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Taj West End vs. Vikash R. · GPS 140m</p>
+            </div>
+          </div>
+          <div class="flex gap-2.5">
+            <button type="button" onclick="this.textContent=&#39;Strike Issued&#39;;" class="flex-1 min-h-[44px] rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">Issue Strike</button>
+            <button type="button" onclick="this.textContent=&#39;Released&#39;; this.disabled=true;" class="flex-1 min-h-[44px] rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Release Payout</button>
+          </div>
+        </article>
+      </section>
+
+      <!-- TAB 3: CONFIG ENGINE -->
+      <section id="admin-tab-config" class="hidden flex flex-col gap-4">
+        <div class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-4">
+          <h2 class="font-headline text-headline-md text-light-on-surface">Commission &amp; Cities</h2>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-on-surface">Platform Commission (%)</span>
+            <input type="number" value="10" class="w-full min-h-[44px] px-3.5 rounded-DEFAULT bg-light-surface border border-light-outline text-light-on-surface font-body text-body-md tabular-nums">
+          </label>
+          <div class="p-3.5 rounded-md bg-light-surface-elevated border border-light-outline flex items-center justify-between gap-2">
+            <span class="font-label text-label-lg text-light-on-surface">Bengaluru · Active</span>
+            <input type="checkbox" checked class="w-5 h-5 rounded text-light-primary focus:ring-light-primary">
+          </div>
+          <div class="p-3.5 rounded-md bg-light-surface-elevated border border-light-outline flex items-center justify-between gap-2">
+            <span class="font-label text-label-lg text-light-on-surface">Mumbai · Active</span>
+            <input type="checkbox" checked class="w-5 h-5 rounded text-light-primary focus:ring-light-primary">
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: AI & SURGE -->
+      <section id="admin-tab-surge" class="hidden flex flex-col gap-4">
+        <div class="rounded-lg bg-light-surface border border-light-outline p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-headline text-headline-md text-light-on-surface">7-Day Surge Forecast</h2>
+            <span class="shrink-0 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm tabular-nums">+15% Fri</span>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface-variant">High hospitality demand projected in Indiranagar &amp; Koramangala (5–11 PM).</p>
+        </div>
+        <div class="rounded-lg bg-light-surface border border-light-outline p-5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 class="font-title text-title-md text-light-on-surface truncate">AI Flag: Wage Below Floor</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Shift #PS-9012 · ₹110/hr</p>
+          </div>
+          <button type="button" onclick="this.textContent=&#39;Paused&#39;; this.disabled=true;" class="shrink-0 whitespace-nowrap min-h-[40px] px-3.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">Pause Post</button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Floating Liquid Glass Pill Navigation Bar -->
+    <nav aria-label="Android Admin Navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[358px] rounded-full bg-light-surface/85 liquid-glass-subtle border border-light-outline/80 shadow-lg px-2 py-1.5 grid grid-cols-4 gap-1 z-30">
+      <button type="button" id="adm-nav-kyc" onclick="switchAdminTab(&#39;kyc&#39;)" class="flex flex-col items-center gap-0.5 py-1 text-light-primary">
+        <span class="w-14 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">badge</span>
+        </span>
+        <span class="font-label text-label-sm">KYC</span>
+      </button>
+      <button type="button" id="adm-nav-disputes" onclick="switchAdminTab(&#39;disputes&#39;)" class="flex flex-col items-center gap-0.5 py-1 text-light-on-surface-variant">
+        <span class="w-14 h-8 rounded-full flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">gavel</span>
+        </span>
+        <span class="font-label text-label-sm">Disputes</span>
+      </button>
+      <button type="button" id="adm-nav-config" onclick="switchAdminTab(&#39;config&#39;)" class="flex flex-col items-center gap-0.5 py-1 text-light-on-surface-variant">
+        <span class="w-14 h-8 rounded-full flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">tune</span>
+        </span>
+        <span class="font-label text-label-sm">Config</span>
+      </button>
+      <button type="button" id="adm-nav-surge" onclick="switchAdminTab(&#39;surge&#39;)" class="flex flex-col items-center gap-0.5 py-1 text-light-on-surface-variant">
+        <span class="w-14 h-8 rounded-full flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">monitoring</span>
+        </span>
+        <span class="font-label text-label-sm">AI Surge</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    function switchAdminTab(tab) {
+      ['kyc', 'disputes', 'config', 'surge'].forEach((id) => {
+        document.getElementById('admin-tab-' + id).classList.toggle('hidden', id !== tab);
+        const btn = document.getElementById('adm-nav-' + id);
+        const pill = btn.querySelector('span:first-child');
+        if (id === tab) {
+          btn.className = 'flex flex-col items-center gap-0.5 py-1 text-light-primary';
+          pill.className = 'w-14 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center';
+        } else {
+          btn.className = 'flex flex-col items-center gap-0.5 py-1 text-light-on-surface-variant';
+          pill.className = 'w-14 h-8 rounded-full flex items-center justify-center';
+        }
+      });
+    }
+  </script>
+
+
+</body></html>

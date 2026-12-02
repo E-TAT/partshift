@@ -3,6 +3,15 @@
 @tailwind utilities;
 
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  font-family: var(--font-inter), Inter, system-ui, sans-serif;
+}
+
+.liquid-glass-subtle {
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.dark .liquid-glass-subtle {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }

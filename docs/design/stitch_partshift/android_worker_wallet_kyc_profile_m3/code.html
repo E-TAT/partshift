@@ -1,0 +1,229 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Android Worker Wallet, KYC &amp; Profile (M3) — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass-subtle {
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      backdrop-filter: blur(18px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+  </style>
+</head>
+<body class="bg-dark-background text-dark-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-dark-background pb-[104px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-20 bg-dark-surface/85 liquid-glass-subtle border-b border-dark-outline/80 px-page-margin pt-3 pb-3 flex flex-col gap-3">
+      <div class="flex items-center justify-between text-label-sm text-dark-on-surface-variant tabular-nums">
+        <span>9:41</span>
+        <span class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">signal_cellular_alt</span>
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">wifi</span>
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">battery_full</span>
+        </span>
+      </div>
+      <h1 class="font-headline text-headline-lg-mobile text-dark-on-surface" data-design-text-token="headline-lg-mobile">Wallet, KYC &amp; Profile</h1>
+      <div class="grid grid-cols-3 gap-1.5" role="tablist">
+        <button type="button" id="m3-tab-wallet" onclick="setM3Tab(&#39;wallet&#39;)" class="min-h-[36px] rounded-DEFAULT bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm">Wallet</button>
+        <button type="button" id="m3-tab-profile" onclick="setM3Tab(&#39;profile&#39;)" class="min-h-[36px] rounded-DEFAULT bg-dark-surface border border-dark-outline font-label text-label-sm">Profile &amp; KYC</button>
+        <button type="button" id="m3-tab-alerts" onclick="setM3Tab(&#39;alerts&#39;)" class="min-h-[36px] rounded-DEFAULT bg-dark-surface border border-dark-outline font-label text-label-sm">Alerts</button>
+      </div>
+    </header>
+
+    <!-- Wallet -->
+    <main id="m3-panel-wallet" class="flex-1 px-page-margin pt-5 flex flex-col gap-4">
+      <section class="rounded-lg bg-dark-surface border border-dark-outline p-5 flex flex-col gap-3">
+        <span class="font-label text-label-sm text-dark-on-surface-variant">Settled Balance (0% Fee)</span>
+        <p class="font-headline text-headline-lg-mobile tabular-nums">₹8,420.00</p>
+        <p class="font-body text-body-sm text-dark-primary tabular-nums">Awaiting Employer Payment: ₹1,440 · UPI: rohan.k@okicici</p>
+      </section>
+      <article class="rounded-lg bg-dark-surface border border-dark-outline p-4 flex justify-between items-center">
+        <div>
+          <p class="font-title text-title-md">Banquet Server · Taj West End</p>
+          <p class="font-mono text-body-sm text-dark-on-surface-variant tabular-nums">UTR 433610982214</p>
+        </div>
+        <span class="font-headline text-headline-md text-dark-primary tabular-nums">+₹1,440</span>
+      </article>
+    </main>
+
+    <!-- Profile & 18+ KYC -->
+    <main id="m3-panel-profile" class="hidden flex-1 px-page-margin pt-5 flex flex-col gap-4">
+      <section class="rounded-lg bg-dark-surface border border-dark-outline p-5 flex justify-between items-center">
+        <div>
+          <p class="font-title text-title-md">Rohan Kulkarni · Verified (18+)</p>
+          <p class="font-body text-body-sm text-dark-on-surface-variant">Student · 38 shifts · Aadhaar + Selfie OK</p>
+        </div>
+        <span class="px-3 py-1 rounded-full bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm tabular-nums">96 Gold</span>
+      </section>
+    </main>
+
+    <!-- Alerts -->
+    <main id="m3-panel-alerts" class="hidden flex-1 px-page-margin pt-5 flex flex-col gap-4">
+      <article class="rounded-lg bg-dark-surface border border-dark-primary p-4 flex flex-col gap-2">
+        <span class="font-label text-label-sm text-dark-primary">T-2h Lock-In Reminder</span>
+        <p class="font-body text-body-sm text-dark-on-surface-variant">Barista Support · Third Wave Coffee starts at 3:30 PM.</p>
+      </article>
+    </main>
+
+    <!-- Floating Liquid Glass Pill Navigation Bar -->
+    <nav aria-label="Android Worker navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[358px] rounded-full bg-dark-surface/85 liquid-glass-subtle border border-dark-outline/80 shadow-lg px-2 py-1.5 grid grid-cols-5 z-30">
+      <a href="../android-worker-feed/AndroidWorkerFeed.html" class="flex flex-col items-center justify-center gap-1 text-dark-on-surface-variant">
+        <span class="w-16 h-8 rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">work</span></span>
+        <span class="font-label text-label-sm">Shifts</span>
+      </a>
+      <a href="../android-worker-checkin/AndroidWorkerCheckIn.html" class="flex flex-col items-center justify-center gap-1 text-dark-on-surface-variant">
+        <span class="w-16 h-8 rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_today</span></span>
+        <span class="font-label text-label-sm">Schedule</span>
+      </a>
+      <a href="#" aria-current="page" class="flex flex-col items-center justify-center gap-1 text-dark-on-surface">
+        <span class="w-16 h-8 rounded-full bg-dark-primary-container text-dark-on-primary-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">account_balance_wallet</span>
+        </span>
+        <span class="font-label text-label-sm text-dark-primary">Wallet</span>
+      </a>
+      <a href="#" onclick="setM3Tab(&#39;alerts&#39;)" class="flex flex-col items-center justify-center gap-1 text-dark-on-surface-variant">
+        <span class="w-16 h-8 rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span></span>
+        <span class="font-label text-label-sm">Alerts</span>
+      </a>
+      <a href="#" onclick="setM3Tab(&#39;profile&#39;)" class="flex flex-col items-center justify-center gap-1 text-dark-on-surface-variant">
+        <span class="w-16 h-8 rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span></span>
+        <span class="font-label text-label-sm">Profile</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    function setM3Tab(t) {
+      ['wallet', 'profile', 'alerts'].forEach(k => {
+        document.getElementById('m3-panel-' + k).classList.toggle('hidden', k !== t);
+        const b = document.getElementById('m3-tab-' + k);
+        b.className = k === t
+          ? 'min-h-[36px] rounded-DEFAULT bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm'
+          : 'min-h-[36px] rounded-DEFAULT bg-dark-surface border border-dark-outline font-label text-label-sm';
+      });
+    }
+  </script>
+
+
+</body></html>

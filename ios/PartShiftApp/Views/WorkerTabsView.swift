@@ -110,10 +110,10 @@ struct WorkerTabsView: View {
                                 HStack {
                                     Text(shift.title).font(.headline)
                                     Spacer()
-                                    Text("₹\(Int(shift.payRate))/hr").bold().foregroundStyle(.indigo)
+                                    Text("₹\(Int(shift.payRate))/hr").bold().monospacedDigit().foregroundStyle(StitchColors.primary)
                                 }
                                 Text("\(shift.venue?.name ?? "") • \(String(format: "%.1f", shift.distanceKm ?? 0)) km • Match \(Int(shift.matchScore ?? 90))%")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(StitchColors.onSurfaceVariant)
                                 if let app = shift.myApplication {
                                     Text("Status: \(app.status)").font(.caption.bold()).foregroundStyle(.green)
                                 } else {

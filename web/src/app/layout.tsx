@@ -2,14 +2,23 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'PartShift — On-Demand Shift Staffing Platform',
-  description: 'Verified 18+ gig & part-time workforce staffing for hospitality, events, retail, and logistics.',
+  title: 'PARTSHIFT — On-Demand Hyperlocal Shift Staffing',
+  description:
+    'Verified 18+ shift staffing for hospitality, catering, events, retail, and logistics—with 100m geofenced check-in and direct UPI split payouts.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen antialiased">{children}</body>
+      <head>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="min-h-screen bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background antialiased">
+        {children}
+      </body>
     </html>
   );
 }

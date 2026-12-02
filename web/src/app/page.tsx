@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
-import { ShieldCheck, Briefcase, Users, Sparkles, ArrowRight, Phone } from 'lucide-react';
+import { ShieldCheck, QrCode, Wallet, ArrowRight, Phone, SunMoon } from 'lucide-react';
 
 export default function HomePage() {
   const router = useRouter();
@@ -63,184 +63,216 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 text-white">
-      <header className="max-w-7xl mx-auto px-6 py-6 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+      {/* Stitch Public Liquid Glass Header */}
+      <header className="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-b border-light-outline/80 dark:border-dark-outline/80 px-6 lg:px-12 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-indigo-500 flex items-center justify-center font-bold text-lg">
+          <div className="w-8 h-8 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-bold text-sm">
             P
           </div>
-          <span className="text-xl font-bold tracking-tight">PartShift</span>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200">
-            Unified Web + iOS + Android
-          </span>
+          <span className="font-bold text-base tracking-tight">PARTSHIFT</span>
         </div>
-        <div className="flex gap-3 text-sm">
+
+        <div className="flex items-center gap-2.5">
           <button
-            onClick={() => handleVerify('+919888800001', 'BUSINESS')}
-            className="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 transition"
+            type="button"
+            onClick={() => document.documentElement.classList.toggle('dark')}
+            aria-label="Toggle theme"
+            className="w-9 h-9 rounded-full bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline flex items-center justify-center"
           >
-            Demo Business
+            <SunMoon className="w-4 h-4" />
           </button>
           <button
-            onClick={() => handleVerify('+919000000001', 'ADMIN')}
-            className="px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 transition font-medium"
+            onClick={() => handleVerify('+919777700001', 'WORKER')}
+            className="min-h-[40px] px-4 rounded-full border border-light-outline dark:border-dark-outline text-sm font-medium hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated transition"
           >
-            Demo Admin Ops
+            Find Shifts
+          </button>
+          <button
+            onClick={() => handleVerify('+919888800001', 'BUSINESS')}
+            className="min-h-[40px] px-4 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-sm font-semibold hover:opacity-90 transition"
+          >
+            Hire Staff
           </button>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-12 grid lg:grid-cols-12 gap-12 items-center">
-        <div className="lg:col-span-7 space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-medium">
-            <Sparkles className="w-3.5 h-3.5" />
-            AI-Matched Shift Staffing • Geofence + Rotating QR • Instant UPI Split Payouts
-          </div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold leading-tight tracking-tight">
-            Reliable 18+ Shift Workers On Demand. Zero Posting Fees.
-          </h1>
-          <p className="text-slate-300 text-lg max-w-2xl">
-            Post hospitality, catering, event, retail, and logistics shifts in under 2 minutes.
-            Verified Aadhaar/PAN workers check in via 100m GPS geofence + dynamic manager QR/OTP,
-            and get paid automatically via split UPI settlement.
-          </p>
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-6 lg:px-12 py-12 flex flex-col gap-12">
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <div className="lg:col-span-7 flex flex-col gap-6 pt-2">
+            <span className="self-start px-3 py-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-xs font-semibold text-light-primary dark:text-dark-primary">
+              Hyperlocal On-Demand Shift Staffing
+            </span>
+            <h1 className="text-4xl font-bold tracking-tight leading-[1.18]">
+              Verified shift staffing, settled in real time.
+            </h1>
+            <p className="text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-xl">
+              PARTSHIFT connects 18+ KYC-verified workers with local hospitality, catering, events,
+              retail, and warehouse businesses—with 100m geofenced check-in and direct UPI payouts.
+            </p>
 
-          <div className="grid sm:grid-cols-3 gap-4 pt-4">
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
-              <Briefcase className="w-6 h-6 text-indigo-400 mb-2" />
-              <div className="font-semibold">Business Dashboard</div>
-              <p className="text-xs text-slate-400 mt-1">
-                Multi-venue setup, live roster, Standby Request Backup, and GST invoices.
-              </p>
-            </div>
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
-              <Users className="w-6 h-6 text-emerald-400 mb-2" />
-              <div className="font-semibold">Verified 18+ Workers</div>
-              <p className="text-xs text-slate-400 mt-1">
-                Universal KYC, Reliability Score tiers, and instant UPI wallet payouts.
-              </p>
-            </div>
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
-              <ShieldCheck className="w-6 h-6 text-amber-400 mb-2" />
-              <div className="font-semibold">AI & Trust Layer</div>
-              <p className="text-xs text-slate-400 mt-1">
-                Spam/scam blocker, surge forecasting, and predictive no-show scoring.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="lg:col-span-5">
-          <div className="bg-white text-slate-900 rounded-3xl p-8 shadow-2xl space-y-6">
-            <div>
-              <h2 className="text-2xl font-bold">Sign in to PartShift</h2>
-              <p className="text-sm text-slate-500 mt-1">
-                Same unified backend serving iOS, Android & Web
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 rounded-xl text-sm font-medium">
-              {(['BUSINESS', 'ADMIN', 'WORKER'] as const).map((r) => (
-                <button
-                  key={r}
-                  onClick={() => {
-                    setRole(r);
-                    setPhone(
-                      r === 'BUSINESS'
-                        ? '+919888800001'
-                        : r === 'ADMIN'
-                          ? '+919000000001'
-                          : '+919777700001',
-                    );
-                  }}
-                  className={`py-2 rounded-lg transition ${
-                    role === r ? 'bg-white shadow text-indigo-600' : 'text-slate-600'
-                  }`}
-                >
-                  {r === 'BUSINESS' ? 'Business' : r === 'ADMIN' ? 'Admin Ops' : 'Worker Web'}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">
-                  Mobile Number
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-                  <input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    placeholder="+919888800001"
-                  />
-                </div>
+            {/* Live Shift Marketplace Preview Card */}
+            <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between border-b border-light-outline dark:border-dark-outline pb-3">
+                <span className="font-semibold text-sm">Live Shift Marketplace</span>
+                <span className="text-xs font-semibold text-light-primary dark:text-dark-primary tabular-nums">
+                  94.2% Fill Rate
+                </span>
               </div>
-
-              {otpSent && (
+              <div className="flex items-center justify-between p-3.5 rounded-xl bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline">
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">
-                    6-Digit OTP (Sandbox: 123456)
-                  </label>
-                  <input
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
+                  <p className="font-semibold text-sm">Wedding Banquet Steward · Koramangala Hall</p>
+                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    1.8 km · Instant Book · 18+ Verified
+                  </p>
                 </div>
-              )}
-
-              {error && (
-                <div className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3">
-                  {error}
+                <span className="font-bold text-base text-light-primary dark:text-dark-primary font-mono tabular-nums">
+                  ₹220/hr
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-3.5 rounded-xl bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline">
+                <div>
+                  <p className="font-semibold text-sm">Tech Summit Setup Crew · Indiranagar</p>
+                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    2.4 km · 8 spots left
+                  </p>
                 </div>
-              )}
-
-              {!otpSent ? (
-                <button
-                  disabled={loading}
-                  onClick={handleSendOtp}
-                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold flex items-center justify-center gap-2 transition"
-                >
-                  Send OTP <ArrowRight className="w-4 h-4" />
-                </button>
-              ) : (
-                <button
-                  disabled={loading}
-                  onClick={() => handleVerify()}
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-2 transition"
-                >
-                  Verify & Enter Dashboard <ArrowRight className="w-4 h-4" />
-                </button>
-              )}
-
-              <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2 text-xs text-slate-500">
-                <span>Quick Sandbox Login:</span>
-                <button
-                  onClick={() => handleVerify('+919888800001', 'BUSINESS')}
-                  className="text-indigo-600 font-medium hover:underline"
-                >
-                  Royal Orchid Catering
-                </button>
-                <span>•</span>
-                <button
-                  onClick={() => handleVerify('+919777700001', 'WORKER')}
-                  className="text-indigo-600 font-medium hover:underline"
-                >
-                  Aarav (Gold Worker)
-                </button>
-                <span>•</span>
-                <button
-                  onClick={() => handleVerify('+919000000001', 'ADMIN')}
-                  className="text-indigo-600 font-medium hover:underline"
-                >
-                  Ops Admin
-                </button>
+                <span className="font-bold text-base font-mono tabular-nums">₹200/hr</span>
               </div>
             </div>
           </div>
-        </div>
+
+          {/* Auth Card */}
+          <div className="lg:col-span-5">
+            <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-7 space-y-5 shadow-sm">
+              <div>
+                <h2 className="text-xl font-bold">Sign in to PARTSHIFT</h2>
+                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                  HttpOnly cookie sessions · Same backend across Web, iOS &amp; Android
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline text-xs font-semibold">
+                {(['BUSINESS', 'ADMIN', 'WORKER'] as const).map((r) => (
+                  <button
+                    key={r}
+                    onClick={() => {
+                      setRole(r);
+                      setPhone(
+                        r === 'BUSINESS'
+                          ? '+919888800001'
+                          : r === 'ADMIN'
+                            ? '+919000000001'
+                            : '+919777700001',
+                      );
+                    }}
+                    className={`py-2 rounded-lg transition ${
+                      role === r
+                        ? 'bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary shadow-sm'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                    }`}
+                  >
+                    {r === 'BUSINESS' ? 'Business' : r === 'ADMIN' ? 'Admin Ops' : 'Worker Web'}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1">
+                    Mobile Number
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-light-on-surface-variant absolute left-3.5 top-3" />
+                    <input
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline text-sm font-mono focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary"
+                      placeholder="+919888800001"
+                    />
+                  </div>
+                </div>
+
+                {otpSent && (
+                  <div>
+                    <label className="block text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1">
+                      6-Digit OTP (Sandbox: 123456)
+                    </label>
+                    <input
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary"
+                    />
+                  </div>
+                )}
+
+                {error && (
+                  <div className="text-xs text-error bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container rounded-xl p-3">
+                    {error}
+                  </div>
+                )}
+
+                {!otpSent ? (
+                  <button
+                    disabled={loading}
+                    onClick={handleSendOtp}
+                    className="w-full min-h-[44px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-90 transition"
+                  >
+                    Send OTP <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    disabled={loading}
+                    onClick={() => handleVerify()}
+                    className="w-full min-h-[44px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-90 transition"
+                  >
+                    Verify &amp; Enter Dashboard <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+
+                <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-wrap gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span>Quick Demo:</span>
+                  <button onClick={() => handleVerify('+919888800001', 'BUSINESS')} className="text-light-primary dark:text-dark-primary font-medium hover:underline">
+                    Business
+                  </button>
+                  <span>•</span>
+                  <button onClick={() => handleVerify('+919777700001', 'WORKER')} className="text-light-primary dark:text-dark-primary font-medium hover:underline">
+                    Gold Worker
+                  </button>
+                  <span>•</span>
+                  <button onClick={() => handleVerify('+919000000001', 'ADMIN')} className="text-light-primary dark:text-dark-primary font-medium hover:underline">
+                    Admin Ops
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3 Core Pillars */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+            <ShieldCheck className="w-6 h-6 text-light-primary dark:text-dark-primary" />
+            <h2 className="font-semibold text-base">Universal 18+ KYC</h2>
+            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Aadhaar or PAN verification with live selfie liveness check—no college ID required.
+            </p>
+          </article>
+          <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+            <QrCode className="w-6 h-6 text-light-primary dark:text-dark-primary" />
+            <h2 className="font-semibold text-base">Anti-Proxy Attendance</h2>
+            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              100m GPS geofence paired with a rotating 60-second QR code and 4-digit manager OTP.
+            </p>
+          </article>
+          <article className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-2">
+            <Wallet className="w-6 h-6 text-light-primary dark:text-dark-primary" />
+            <h2 className="font-semibold text-base">Automated Split UPI</h2>
+            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Businesses pay one GST invoice; worker wages route directly to verified UPI IDs.
+            </p>
+          </article>
+        </section>
       </main>
     </div>
   );

@@ -1,0 +1,426 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Worker Shift Feed — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass {
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 8px 24px rgba(0, 0, 0, 0.08);
+    }
+    .dark .liquid-glass {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .liquid-glass-subtle {
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      backdrop-filter: blur(18px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+    .dark .liquid-glass-subtle {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-background dark:bg-dark-background pb-[120px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+    
+    <!-- Liquid Glass Sticky Navigation Header -->
+    <header class="sticky top-0 z-20 bg-light-background/80 dark:bg-dark-background/80 liquid-glass-subtle border-b border-light-outline/60 dark:border-dark-outline/60 px-page-margin pt-4 pb-4 flex flex-col gap-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" class="flex items-center gap-2 min-h-[44px] text-left">
+          <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">location_on</span>
+          <div class="flex flex-col">
+            <span class="font-title text-title-md text-light-on-background dark:text-dark-on-background leading-tight flex items-center gap-1" data-design-text-token="title-md">
+              Indiranagar, BLR
+              <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">expand_more</span>
+            </span>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">Within 5 km · 14 shifts</span>
+          </div>
+        </button>
+
+        <div class="flex items-center gap-2">
+          <!-- Quiet Verified + Reliability Pill -->
+          <span data-component-id="badge-status-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface tabular-nums">
+            <span class="material-symbols-outlined text-[14px] text-light-primary dark:text-dark-primary" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">verified</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">96 Gold</span>
+          </span>
+
+          <!-- Liquid Glass Theme Toggle -->
+          <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface transition-transform duration-state-change active:scale-95">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">contrast</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Liquid Glass Search + List/Map Toggle -->
+      <div class="flex items-center gap-2">
+        <label class="relative flex-1 flex items-center">
+          <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3.5 pointer-events-none">search</span>
+          <input type="search" placeholder="Role, venue, or area" class="w-full min-h-[44px] pl-10 pr-3.5 py-2 rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:border-light-primary dark:focus:border-dark-primary">
+        </label>
+
+        <!-- Liquid Glass List / Map Switcher -->
+        <div class="inline-flex p-1 rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80" role="tablist" aria-label="View mode">
+          <button type="button" id="tab-list" onclick="switchView(&#39;list&#39;)" role="tab" aria-selected="true" class="min-h-[36px] px-3 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm flex items-center gap-1 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">view_agenda</span>
+            <span>List</span>
+          </button>
+          <button type="button" id="tab-map" onclick="switchView(&#39;map&#39;)" role="tab" aria-selected="false" class="min-h-[36px] px-3 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm flex items-center gap-1 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">map</span>
+            <span>Map</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Liquid Glass Filter Controls -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+        <button type="button" onclick="toggleFilterSheet(true)" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm inline-flex items-center gap-1">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">tune</span>
+          <span>Filters</span>
+        </button>
+        <button type="button" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">All Shifts</button>
+        <button type="button" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-surface/70 dark:bg-dark-surface/70 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">Instant Book</button>
+        <button type="button" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-surface/70 dark:bg-dark-surface/70 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">Catering</button>
+        <button type="button" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-surface/70 dark:bg-dark-surface/70 liquid-glass-subtle border border-light-outline/80 dark:border-dark-outline/80 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm tabular-nums">₹220+/hr</button>
+      </div>
+    </header>
+
+    <!-- Main Feed Content (Generous Breathing Room, Solid Cards) -->
+    <main id="panel-list" class="flex-1 px-page-margin pt-6 flex flex-col gap-6">
+
+      <!-- Upcoming Shift Reminder Strip -->
+      <section aria-label="Upcoming confirmed shift" class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-2.5 h-2.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0" aria-hidden="true"></span>
+          <div class="min-w-0">
+            <p class="font-label text-label-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="label-sm">3:30 PM · Confirmed</p>
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">Barista Support · Third Wave</p>
+          </div>
+        </div>
+        <button type="button" class="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">
+          En Route
+        </button>
+      </section>
+
+      <!-- Section Header -->
+      <div class="flex items-baseline justify-between">
+        <h1 class="font-headline text-headline-lg-mobile text-light-on-background dark:text-dark-on-background" data-design-text-token="headline-lg-mobile">Nearby Shifts</h1>
+        <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Best match first</span>
+      </div>
+
+      <!-- Shift Card 1: Job Title & Payout as Strongest Visual Anchors -->
+      <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-4">
+        <a href="../shift-details/ShiftDetails.html" class="flex items-start justify-between gap-4 group">
+          <div class="flex flex-col gap-1.5 min-w-0">
+            <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface group-hover:underline" data-design-text-token="headline-md">Banquet Server</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-1" data-design-text-token="body-md">
+              <span>Taj West End</span>
+              <span class="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary" aria-label="Verified Business" style="font-variation-settings: &#39;FILL&#39; 1;">verified</span>
+              <span>· 1.8 km</span>
+            </p>
+          </div>
+          <div class="text-right shrink-0">
+            <p class="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-lg-mobile">₹1,440</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">₹240/hr</p>
+          </div>
+        </a>
+
+        <div class="flex flex-col gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="body-md">Today, 5:00 – 11:00 PM · 3 spots left</p>
+          <p class="font-body text-body-sm" data-design-text-token="body-sm">Black formal trousers &amp; white shirt</p>
+        </div>
+
+        <footer class="flex items-center justify-between gap-3 pt-1">
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="label-sm">Instant Book · 94% match</span>
+          <button type="button" onclick="this.querySelector(&#39;span&#39;).textContent=&#39;Confirmed&#39;; this.classList.add(&#39;opacity-85&#39;);" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center min-h-[44px] px-5 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-transform duration-state-change active:scale-[0.97]">
+            <span data-design-text-token="label-lg">Book Now</span>
+          </button>
+        </footer>
+      </article>
+
+      <!-- Shift Card 2 -->
+      <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-4">
+        <a href="../shift-details/ShiftDetails.html" class="flex items-start justify-between gap-4 group">
+          <div class="flex flex-col gap-1.5 min-w-0">
+            <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface group-hover:underline" data-design-text-token="headline-md">Dark Store Order Packer</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-1" data-design-text-token="body-md">
+              <span>Zepto Hub · Koramangala</span>
+              <span class="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary" aria-label="Verified Business" style="font-variation-settings: &#39;FILL&#39; 1;">verified</span>
+              <span>· 2.4 km</span>
+            </p>
+          </div>
+          <div class="text-right shrink-0">
+            <p class="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-lg-mobile">₹1,100</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">₹220/hr</p>
+          </div>
+        </a>
+
+        <div class="flex flex-col gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="body-md">Thu, 7:00 AM – 12:00 PM · 5 spots left</p>
+          <p class="font-body text-body-sm" data-design-text-token="body-sm">Closed-toe shoes &amp; casual tee</p>
+        </div>
+
+        <footer class="flex items-center justify-between gap-3 pt-1">
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="label-sm">Logistics · 89% match</span>
+          <button type="button" onclick="this.querySelector(&#39;span&#39;).textContent=&#39;Applied&#39;; this.disabled=true;" class="inline-flex items-center justify-center min-h-[44px] px-5 py-2 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-transform duration-state-change active:scale-[0.97] disabled:opacity-60">
+            <span data-design-text-token="label-lg">Apply</span>
+          </button>
+        </footer>
+      </article>
+
+      <!-- Shift Card 3 -->
+      <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-4">
+        <a href="../shift-details/ShiftDetails.html" class="flex items-start justify-between gap-4 group">
+          <div class="flex flex-col gap-1.5 min-w-0">
+            <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface group-hover:underline" data-design-text-token="headline-md">Event Setup Crew</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-1" data-design-text-token="body-md">
+              <span>Bangalore Intl. Centre</span>
+              <span class="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary" aria-label="Verified Business" style="font-variation-settings: &#39;FILL&#39; 1;">verified</span>
+              <span>· 1.1 km</span>
+            </p>
+          </div>
+          <div class="text-right shrink-0">
+            <p class="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-lg-mobile">₹1,600</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">Fixed 8 hrs</p>
+          </div>
+        </a>
+
+        <div class="flex flex-col gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="body-md">Sat, 9:00 AM – 5:00 PM · 2 spots left</p>
+          <p class="font-body text-body-sm" data-design-text-token="body-sm">Smart casuals &amp; lanyard provided</p>
+        </div>
+
+        <footer class="flex items-center justify-between gap-3 pt-1">
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="label-sm">Events · 85% match</span>
+          <button type="button" onclick="this.querySelector(&#39;span&#39;).textContent=&#39;Applied&#39;; this.disabled=true;" class="inline-flex items-center justify-center min-h-[44px] px-5 py-2 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-transform duration-state-change active:scale-[0.97] disabled:opacity-60">
+            <span data-design-text-token="label-lg">Apply</span>
+          </button>
+        </footer>
+      </article>
+    </main>
+
+    <!-- Map View Panel (Hidden by Default) -->
+    <main id="panel-map" class="hidden flex-1 px-page-margin pt-6 flex flex-col gap-4">
+      <div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Indiranagar 5 km Radius</p>
+          <span class="font-label text-label-sm text-light-primary dark:text-dark-primary tabular-nums">14 active pins</span>
+        </div>
+        <div class="h-[360px] rounded-md bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline relative overflow-hidden flex items-center justify-center">
+          <div class="absolute inset-0 opacity-15" style="background-image: radial-gradient(currentColor 1px, transparent 1px); background-size: 20px 20px;"></div>
+          <div class="absolute top-16 left-10 px-3 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm tabular-nums">
+            ₹1,440 · Taj
+          </div>
+          <div class="absolute top-40 right-8 px-3 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-label-sm tabular-nums">
+            ₹1,100 · Zepto
+          </div>
+          <div class="absolute bottom-16 left-16 px-3 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-label-sm tabular-nums">
+            ₹1,600 · BIC
+          </div>
+          <div class="w-16 h-16 rounded-full border-2 border-light-primary dark:border-dark-primary flex items-center justify-center">
+            <span class="w-3 h-3 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+          </div>
+        </div>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Tap any price pin to inspect shift payout and 100m geofence boundary.</p>
+      </div>
+    </main>
+
+    <!-- Liquid Glass Filter Bottom Sheet (Hidden by Default) -->
+    <div id="filter-sheet" class="hidden fixed inset-0 z-40 max-w-[390px] mx-auto flex flex-col justify-end bg-dark-background/50">
+      <div class="rounded-t-xl bg-light-surface/90 dark:bg-dark-surface/90 liquid-glass border-t border-light-outline/80 dark:border-dark-outline/80 p-5 flex flex-col gap-5">
+        <div class="w-10 h-1 rounded-full bg-light-outline dark:bg-dark-outline mx-auto"></div>
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Filter Shifts</h2>
+          <button type="button" onclick="toggleFilterSheet(false)" class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant min-h-[44px] px-2">Done</button>
+        </div>
+        <div class="flex flex-col gap-3">
+          <p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Distance Radius</p>
+          <div class="flex gap-2">
+            <button type="button" class="flex-1 min-h-[40px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">5 km</button>
+            <button type="button" class="flex-1 min-h-[40px] rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">10 km</button>
+            <button type="button" class="flex-1 min-h-[40px] rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">15 km</button>
+          </div>
+        </div>
+        <button type="button" onclick="toggleFilterSheet(false)" class="w-full min-h-[48px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">
+          Show 14 Shifts
+        </button>
+      </div>
+    </div>
+
+    <!-- Floating Apple iOS-Inspired Liquid Glass Navigation Bar -->
+    <nav aria-label="Worker navigation" class="fixed bottom-4 left-4 right-4 max-w-[358px] mx-auto rounded-full bg-light-surface/75 dark:bg-dark-surface/75 liquid-glass border border-light-outline/80 dark:border-dark-outline/80 px-2 py-1.5 grid grid-cols-5 z-30">
+      <a href="#" aria-current="page" class="min-h-[48px] rounded-full bg-light-primary-container/70 dark:bg-dark-surface-elevated/90 flex flex-col items-center justify-center gap-0.5 text-light-primary dark:text-dark-primary">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">work</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Shifts</span>
+      </a>
+      <a href="#" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">calendar_today</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Schedule</span>
+      </a>
+      <a href="#" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">account_balance_wallet</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Wallet</span>
+      </a>
+      <a href="#" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">notifications</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Alerts</span>
+      </a>
+      <a href="#" class="min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">person</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Profile</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    function switchView(mode) {
+      const listPanel = document.getElementById('panel-list');
+      const mapPanel = document.getElementById('panel-map');
+      const tabList = document.getElementById('tab-list');
+      const tabMap = document.getElementById('tab-map');
+      if (mode === 'map') {
+        listPanel.classList.add('hidden');
+        mapPanel.classList.remove('hidden');
+        tabMap.classList.add('bg-light-surface-elevated', 'dark:bg-dark-surface-elevated', 'text-light-on-surface', 'dark:text-dark-on-surface');
+        tabMap.classList.remove('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+        tabList.classList.remove('bg-light-surface-elevated', 'dark:bg-dark-surface-elevated', 'text-light-on-surface', 'dark:text-dark-on-surface');
+        tabList.classList.add('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+      } else {
+        mapPanel.classList.add('hidden');
+        listPanel.classList.remove('hidden');
+        tabList.classList.add('bg-light-surface-elevated', 'dark:bg-dark-surface-elevated', 'text-light-on-surface', 'dark:text-dark-on-surface');
+        tabList.classList.remove('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+        tabMap.classList.remove('bg-light-surface-elevated', 'dark:bg-dark-surface-elevated', 'text-light-on-surface', 'dark:text-dark-on-surface');
+        tabMap.classList.add('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+      }
+    }
+    function toggleFilterSheet(show) {
+      const sheet = document.getElementById('filter-sheet');
+      sheet.classList.toggle('hidden', !show);
+    }
+  </script>
+
+
+</body></html>

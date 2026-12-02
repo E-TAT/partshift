@@ -1,0 +1,237 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Commission, Cities &amp; Categories — PARTSHIFT</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#002109',
+        'error': '#EF4444',
+        'on-error': '#101112',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'info': '#64748B',
+        'on-info': '#FFFFFF',
+        'light-background': '#F7F8FA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#18181B',
+        'light-surface-elevated': '#F0F1F3',
+        'light-on-surface-elevated': '#18181B',
+        'light-on-surface-variant': '#71717A',
+        'light-outline': '#E4E4E7',
+        'light-primary': '#16804D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C1FFD3',
+        'light-on-primary-container': '#00210F',
+        'light-success-container': '#C5FFC9',
+        'light-on-success-container': '#002109',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#410004',
+        'light-info-container': '#F0F1F3',
+        'light-on-info-container': '#18181B',
+        'dark-background': '#101112',
+        'dark-on-background': '#F5F5F5',
+        'dark-surface': '#1B1D1F',
+        'dark-on-surface': '#F5F5F5',
+        'dark-surface-elevated': '#292C30',
+        'dark-on-surface-elevated': '#F5F5F5',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#303236',
+        'dark-primary': '#35B87F',
+        'dark-on-primary': '#101112',
+        'dark-primary-container': '#003822',
+        'dark-on-primary-container': '#7EFABB',
+        'dark-success-container': '#003915',
+        'dark-on-success-container': '#6BFF8F',
+        'dark-warning-container': '#472A00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-error-container': '#68000A',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-info-container': '#292C30',
+        'dark-on-info-container': '#F5F5F5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '25px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+        'confirmation': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'confirmation': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'confirmation': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .liquid-glass-subtle { -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+    .dark .liquid-glass-subtle { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10); }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <aside class="hidden lg:flex w-[240px] shrink-0 min-h-[1024px] bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-r border-light-outline/80 dark:border-dark-outline/80 flex-col justify-between p-5" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-6">
+        <div class="flex items-center justify-between px-2">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-sm bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">P</div>
+            <span class="font-headline text-title-md tracking-tight">PARTSHIFT</span>
+          </div>
+          <span class="font-label text-label-sm text-light-on-surface-variant">Ops</span>
+        </div>
+        <nav aria-label="Admin navigation" class="flex flex-col gap-1">
+          <a href="../admin-operations-console/AdminOperationsConsole.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 hover:bg-light-background font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">monitoring</span>
+            <span>Overview &amp; Surge</span>
+          </a>
+          <a href="../admin-kyc-review/AdminKycReview.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 hover:bg-light-background font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">verified_user</span>
+            <span>KYC Queue</span>
+          </a>
+          <a href="../admin-disputes-accounts/AdminDisputesAccounts.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 hover:bg-light-background font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">gavel</span>
+            <span>Disputes &amp; Accounts</span>
+          </a>
+          <a href="../admin-ai-surge/AdminAiSurge.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT text-light-on-surface/80 hover:bg-light-background font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shield</span>
+            <span>AI Trust &amp; Surge</span>
+          </a>
+          <a href="#" aria-current="page" class="flex items-center gap-2.5 px-3 py-2.5 rounded-DEFAULT bg-light-surface-elevated border border-light-outline/60 text-light-on-surface font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">percent</span>
+            <span>Engine &amp; Cities</span>
+          </a>
+        </nav>
+      </div>
+      <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="self-end w-9 h-9 rounded-full bg-light-background border border-light-outline flex items-center justify-center">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">contrast</span>
+      </button>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-20 bg-light-surface/85 backdrop-blur-md border-b border-light-outline/80 px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Commission, Cities &amp; Categories</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Platform fee rules, minimum wage floors, pilot trials &amp; launch zones</p>
+        </div>
+        <button type="button" onclick="this.textContent=&#39;Rules Saved&#39;;" class="min-h-[40px] px-5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg">Save Rules</button>
+      </header>
+
+      <main class="p-6 lg:p-8 max-w-[1280px] grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <!-- Commission & Minimum Wage Floor -->
+        <section class="rounded-lg bg-light-surface border border-light-outline p-6 flex flex-col gap-4">
+          <h2 class="font-title text-title-md">Commission &amp; Wage Floors</h2>
+          <label class="flex items-center justify-between gap-4">
+            <span class="font-body text-body-md">Catering &amp; Events Fee (%)</span>
+            <input type="number" step="0.5" value="8.5" class="w-28 min-h-[40px] px-3 rounded-DEFAULT bg-light-background border border-light-outline tabular-nums text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          </label>
+          <label class="flex items-center justify-between gap-4">
+            <span class="font-body text-body-md">Logistics &amp; Retail Fee (%)</span>
+            <input type="number" step="0.5" value="7.0" class="w-28 min-h-[40px] px-3 rounded-DEFAULT bg-light-background border border-light-outline tabular-nums text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          </label>
+          <label class="flex items-center justify-between gap-4">
+            <span class="font-body text-body-md">Minimum Hourly Wage Floor (₹)</span>
+            <input type="number" value="160" class="w-28 min-h-[40px] px-3 rounded-DEFAULT bg-light-background border border-light-outline tabular-nums text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          </label>
+          <div class="pt-3 border-t border-light-outline flex items-center justify-between">
+            <div>
+              <p class="font-label text-label-lg">Zero-Fee Pilot Business Trials</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant">2 pilot businesses currently active</p>
+            </div>
+            <input type="checkbox" checked aria-label="Enable Zero-Fee Pilot Trials" class="w-5 h-5 rounded text-light-primary focus:ring-light-primary">
+          </div>
+        </section>
+
+        <!-- City & Category Management -->
+        <section class="rounded-lg bg-light-surface border border-light-outline p-6 flex flex-col gap-4">
+          <h2 class="font-title text-title-md">Launch Cities &amp; Categories</h2>
+          <div class="flex flex-col gap-3">
+            <div class="p-3.5 rounded-md bg-light-background border border-light-outline flex items-center justify-between">
+              <div>
+                <p class="font-label text-label-lg">Bengaluru (12 Zones)</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Indiranagar, Koramangala, MG Road</p>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Live</span>
+            </div>
+            <div class="p-3.5 rounded-md bg-light-background border border-light-outline flex items-center justify-between">
+              <div>
+                <p class="font-label text-label-lg">Mumbai (8 Zones)</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Bandra, Lower Parel, Andheri</p>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Live</span>
+            </div>
+            <div class="p-3.5 rounded-md bg-light-background border border-light-outline flex items-center justify-between">
+              <div>
+                <p class="font-label text-label-lg">Hospitality &amp; Catering</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Default dress: Black trousers &amp; white shirt</p>
+              </div>
+              <span class="font-label text-label-sm tabular-nums">Min ₹180/hr</span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+
+</body></html>
