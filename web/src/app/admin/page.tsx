@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch, API_URL, logout } from '@/lib/api';
+import { apiFetch, getApiOrigin, logout } from '@/lib/api';
 import {
   ShieldAlert,
   CheckCircle,
@@ -143,7 +143,7 @@ export default function AdminConsole() {
   function resolveMediaUrl(url?: string) {
     if (!url) return '';
     if (url.startsWith('/api/v1')) {
-      return `${API_URL.replace(/\/api\/v1$/, '')}${url}`;
+      return `${getApiOrigin()}${url}`;
     }
     return url;
   }

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
 import { QRCodeSVG } from 'qrcode.react';
-import { apiFetch, logout, WS_URL } from '@/lib/api';
+import { apiFetch, logout, getWsUrl } from '@/lib/api';
 import {
   Building2,
   Plus,
@@ -91,7 +91,7 @@ export default function BusinessDashboard() {
 
   useEffect(() => {
     if (!selectedShiftId) return;
-    const socket = io(WS_URL, { withCredentials: true });
+    const socket = io(getWsUrl(), { withCredentials: true });
     socket.emit('join_room', { room: `shift:${selectedShiftId}` });
     socket.on('roster_changed', loadAll);
     socket.on('worker_checked_in', loadAll);
