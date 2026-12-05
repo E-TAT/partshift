@@ -207,4 +207,42 @@ export class WorkersController {
       completedShiftPayouts: settledApps,
     };
   }
+
+  @Post('me/push-token')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
+  async registerPushToken(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { token: string; platform?: 'ANDROID_FCM' | 'IOS_APNS' | 'WEB_PUSH' },
+  ) {
+    const token = (body?.token || '').trim();
+    if (!token) {
+      throw new BadRequestException('Push token is required');
+    }
+
+    const allowedPlatforms = ['ANDROID_FCM', 'IOS_APNS', 'WEB_PUSH'] as const;
+    const platform = body?.platform ?? 'ANDROID_FCM';
+    if (!allowedPlatforms.includes(platform)) {
+      throw new BadRequestException('Invalid push platform. Expected ANDROID_FCM, IOS_APNS, or WEB_PUSH');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: user.userId },
+      data: {
+        pushToken: token,
+        pushPlatform: platform,
+      },
+      select: {
+        id: true,
+        pushToken: true,
+        pushPlatform: true,
+      },
+    });
+
+    return {
+      ok: true,
+      userId: updated.id,
+      pushToken: updated.pushToken,
+      pushPlatform: updated.pushPlatform,
+    };
+  }
 }

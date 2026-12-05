@@ -12,6 +12,8 @@ model User {
   phone        String   @unique
   role         String   @default("WORKER") // WORKER | BUSINESS | ADMIN
   status       String   @default("ACTIVE") // ACTIVE | SUSPENDED | BANNED
+  pushToken    String?
+  pushPlatform String?  // ANDROID_FCM | IOS_APNS | WEB_PUSH
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

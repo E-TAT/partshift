@@ -1,10 +1,13 @@
 import * as crypto from 'crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { v4 as uuid } from 'uuid';
 
 @Injectable()
 export class AdaptersService {
+  private readonly logger = new Logger(AdaptersService.name);
+  private fcmTokenCache: { cacheKey: string; accessToken: string; expiresAtMs: number } | null = null;
+
   constructor(private prisma: PrismaService) {}
 
   isLiveGateway(): boolean {
@@ -56,8 +59,266 @@ export class AdaptersService {
     return this.timingSafeHmacMatch(rawBody, signature, this.getWebhookSecret());
   }
 
-  async sendOtp(phone: string, otp: string) {
-    // In production: integrate MSG91 / Twilio / WhatsApp Business API
+  private normalizePhoneDigits(phone: string): string {
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length === 10) return `91${digits}`;
+    return digits;
+  }
+
+  private hasLiveWhatsAppCreds(): boolean {
+    return Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
+  }
+
+  private hasLiveMsg91Creds(): boolean {
+    return Boolean(process.env.MSG91_AUTH_KEY && process.env.MSG91_TEMPLATE_ID);
+  }
+
+  private hasFirebaseCreds(): boolean {
+    return Boolean(
+      process.env.FIREBASE_PROJECT_ID &&
+        process.env.FIREBASE_CLIENT_EMAIL &&
+        process.env.FIREBASE_PRIVATE_KEY,
+    );
+  }
+
+  isApnsConfigured(): boolean {
+    return Boolean(
+      process.env.APNS_KEY_ID &&
+        process.env.APNS_TEAM_ID &&
+        process.env.APNS_PRIVATE_KEY,
+    );
+  }
+
+  buildWhatsAppOtpPayload(phone: string, otp: string) {
+    const templateName = process.env.WHATSAPP_OTP_TEMPLATE || 'partshift_otp_auth';
+    const languageCode = process.env.WHATSAPP_OTP_LANG || 'en';
+    return {
+      messaging_product: 'whatsapp' as const,
+      recipient_type: 'individual' as const,
+      to: this.normalizePhoneDigits(phone),
+      type: 'template' as const,
+      template: {
+        name: templateName,
+        language: { code: languageCode },
+        components: [
+          {
+            type: 'body' as const,
+            parameters: [{ type: 'text' as const, text: otp }],
+          },
+          {
+            type: 'button' as const,
+            sub_type: 'url' as const,
+            index: '0',
+            parameters: [{ type: 'text' as const, text: otp }],
+          },
+        ],
+      },
+    };
+  }
+
+  buildFcmMessagePayload(
+    token: string,
+    title: string,
+    body: string,
+    meta: Record<string, unknown> = {},
+  ) {
+    const data: Record<string, string> = {};
+    for (const [key, value] of Object.entries(meta || {})) {
+      if (value !== undefined) {
+        data[key] = typeof value === 'string' ? value : JSON.stringify(value);
+      }
+    }
+    return {
+      message: {
+        token,
+        notification: {
+          title,
+          body,
+        },
+        ...(Object.keys(data).length > 0 ? { data } : {}),
+        android: {
+          priority: 'high' as const,
+        },
+      },
+    };
+  }
+
+  private async postWhatsAppMessage(payload: Record<string, unknown>): Promise<{ messages?: Array<{ id?: string }> }> {
+    const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID!;
+    const accessToken = process.env.WHATSAPP_ACCESS_TOKEN!;
+    const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`WhatsApp Cloud API failed (${res.status}): ${errText}`);
+    }
+    return (await res.json()) as { messages?: Array<{ id?: string }> };
+  }
+
+  private async dispatchWhatsAppOtp(
+    phone: string,
+    otp: string,
+  ): Promise<{ dispatched: boolean; channel: string; devOtp?: string; providerMessageId?: string }> {
+    const payload = await this.postWhatsAppMessage(this.buildWhatsAppOtpPayload(phone, otp));
+    return {
+      dispatched: true,
+      channel: 'WHATSAPP_CLOUD',
+      providerMessageId: payload.messages?.[0]?.id,
+    };
+  }
+
+  private async dispatchMsg91Otp(
+    phone: string,
+    otp: string,
+  ): Promise<{ dispatched: boolean; channel: string; devOtp?: string; providerMessageId?: string }> {
+    const authKey = process.env.MSG91_AUTH_KEY!;
+    const templateId = process.env.MSG91_TEMPLATE_ID!;
+    const body: Record<string, string> = {
+      template_id: templateId,
+      mobile: this.normalizePhoneDigits(phone),
+      otp,
+    };
+    if (process.env.MSG91_SENDER_ID) {
+      body.sender = process.env.MSG91_SENDER_ID;
+    }
+    const res = await fetch('https://control.msg91.com/api/v5/otp', {
+      method: 'POST',
+      headers: {
+        authkey: authKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`MSG91 OTP failed (${res.status}): ${errText}`);
+    }
+    const payload = (await res.json()) as { request_id?: string };
+    return {
+      dispatched: true,
+      channel: 'MSG91_SMS',
+      providerMessageId: payload.request_id,
+    };
+  }
+
+  private async getFirebaseAccessToken(): Promise<string> {
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL!;
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY!.replace(/\\n/g, '\n');
+    const cacheKey = `${clientEmail}:${crypto.createHash('sha256').update(privateKey).digest('hex').slice(0, 12)}`;
+
+    if (
+      process.env.NODE_ENV !== 'test' &&
+      this.fcmTokenCache &&
+      this.fcmTokenCache.cacheKey === cacheKey &&
+      this.fcmTokenCache.expiresAtMs > Date.now() + 60_000
+    ) {
+      return this.fcmTokenCache.accessToken;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const encodedHeader = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' }), 'utf8').toString('base64url');
+    const encodedClaims = Buffer.from(
+      JSON.stringify({
+        iss: clientEmail,
+        scope: 'https://www.googleapis.com/auth/firebase.messaging',
+        aud: 'https://oauth2.googleapis.com/token',
+        iat: now,
+        exp: now + 3600,
+      }),
+      'utf8',
+    ).toString('base64url');
+
+    const signingInput = `${encodedHeader}.${encodedClaims}`;
+    const signer = crypto.createSign('RSA-SHA256');
+    signer.update(signingInput);
+    signer.end();
+    const signature = signer.sign(privateKey).toString('base64url');
+    const assertion = `${signingInput}.${signature}`;
+
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion,
+      }).toString(),
+    });
+
+    if (!tokenRes.ok) {
+      const errText = await tokenRes.text();
+      throw new Error(`Google OAuth2 token exchange failed (${tokenRes.status}): ${errText}`);
+    }
+
+    const tokenJson = (await tokenRes.json()) as { access_token?: string; expires_in?: number };
+    if (!tokenJson.access_token) {
+      throw new Error('Google OAuth2 response missing access_token');
+    }
+
+    if (process.env.NODE_ENV !== 'test') {
+      this.fcmTokenCache = {
+        cacheKey,
+        accessToken: tokenJson.access_token,
+        expiresAtMs: Date.now() + (tokenJson.expires_in ?? 3600) * 1000,
+      };
+    }
+
+    return tokenJson.access_token;
+  }
+
+  private async sendFcmNotification(
+    token: string,
+    title: string,
+    body: string,
+    meta: Record<string, unknown>,
+  ): Promise<void> {
+    const projectId = process.env.FIREBASE_PROJECT_ID!;
+    const accessToken = await this.getFirebaseAccessToken();
+    const fcmRes = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(this.buildFcmMessagePayload(token, title, body, meta)),
+      },
+    );
+    if (!fcmRes.ok) {
+      const errText = await fcmRes.text();
+      this.logger.warn(`FCM push delivery failed (${fcmRes.status}): ${errText}`);
+    }
+  }
+
+  async sendOtp(
+    phone: string,
+    otp: string,
+  ): Promise<{ dispatched: boolean; channel: string; devOtp?: string; providerMessageId?: string }> {
+    const provider = (process.env.OTP_PROVIDER || 'sandbox').trim().toLowerCase();
+    const isLiveOtp = process.env.OTP_MODE === 'live';
+
+    if (isLiveOtp && provider === 'whatsapp_cloud' && this.hasLiveWhatsAppCreds()) {
+      try {
+        return await this.dispatchWhatsAppOtp(phone, otp);
+      } catch (err) {
+        this.logger.warn(`WhatsApp Cloud OTP failed, checking fallback: ${(err as Error).message}`);
+        if (this.hasLiveMsg91Creds()) {
+          return await this.dispatchMsg91Otp(phone, otp);
+        }
+        throw err;
+      }
+    }
+
+    if (isLiveOtp && provider === 'msg91' && this.hasLiveMsg91Creds()) {
+      return await this.dispatchMsg91Otp(phone, otp);
+    }
+
     console.log(`[OTP-SANDBOX] To=${phone} OTP=${otp}`);
     return { dispatched: true, channel: 'SANDBOX_SMS', devOtp: otp };
   }
@@ -78,6 +339,48 @@ export class AdaptersService {
         metaJson: JSON.stringify(meta),
       },
     });
+
+    if (channel === 'WHATSAPP' && process.env.NOTIFY_LIVE === 'true' && this.hasLiveWhatsAppCreds()) {
+      try {
+        const user = await this.prisma.user.findUnique({
+          where: { id: userId },
+          select: { phone: true },
+        });
+        if (user?.phone) {
+          await this.postWhatsAppMessage({
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: this.normalizePhoneDigits(user.phone),
+            type: 'text',
+            text: {
+              preview_url: false,
+              body: `${title}\n${body}`,
+            },
+          });
+        }
+      } catch (err) {
+        this.logger.warn(`WhatsApp notification error for user ${userId}: ${(err as Error).message}`);
+      }
+    }
+
+    if (channel === 'PUSH') {
+      try {
+        const user = await this.prisma.user.findUnique({
+          where: { id: userId },
+          select: { pushToken: true, pushPlatform: true },
+        });
+        if (user?.pushToken) {
+          if (user.pushPlatform === 'IOS_APNS' && this.isApnsConfigured()) {
+            this.logger.debug(`APNs configured for user ${userId} (${user.pushToken.slice(0, 8)}...)`);
+          }
+          if (this.hasFirebaseCreds()) {
+            await this.sendFcmNotification(user.pushToken, title, body, meta);
+          }
+        }
+      } catch (err) {
+        this.logger.warn(`Push notification error for user ${userId}: ${(err as Error).message}`);
+      }
+    }
   }
 
   async verifyUpiVpa(upiVpa: string) {

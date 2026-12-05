@@ -1,31 +1,25 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   ForbiddenException,
   Get,
   NotFoundException,
   Param,
   Post,
-  Body,
   Res,
   UseGuards,
 } from '@nestjs/common';
-import * as fs from 'fs';
 import * as path from 'path';
 import { Response } from 'express';
 import { v4 as uuid } from 'uuid';
 import { AuthUser, CurrentUser, JwtAuthGuard } from '../../common/auth.guard';
-
-const UPLOAD_ROOT = path.resolve(process.cwd(), 'uploads', 'kyc');
+import { VaultService } from './vault.service';
 
 @Controller('storage')
 @UseGuards(JwtAuthGuard)
 export class StorageController {
-  private ensureDir(dir: string) {
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-  }
+  private readonly vault = new VaultService();
 
   @Post('kyc-upload')
   async uploadKycImage(
@@ -37,7 +31,7 @@ export class StorageController {
       base64Data: string;
     },
   ) {
-    if (!body.base64Data) {
+    if (!body?.base64Data) {
       throw new BadRequestException('base64Data is required');
     }
 
@@ -50,18 +44,30 @@ export class StorageController {
       throw new BadRequestException('Image must be between 1 byte and 6 MB');
     }
 
-    const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
-    const safeSide = (body.side || 'front').replace(/[^a-z]/gi, '');
+    const ext = mime.includes('png')
+      ? 'png'
+      : mime.includes('webp')
+        ? 'webp'
+        : mime.includes('pdf')
+          ? 'pdf'
+          : 'jpg';
+    const safeSide = (body.side || 'front').replace(/[^a-z]/gi, '') || 'front';
     const fileName = `${safeSide}_${uuid().slice(0, 10)}.${ext}`;
-    const userDir = path.join(UPLOAD_ROOT, user.userId);
-    this.ensureDir(userDir);
-    fs.writeFileSync(path.join(userDir, fileName), buffer);
+
+    const stored = await this.vault.putEncryptedObject(
+      user.userId,
+      fileName,
+      buffer,
+      mime,
+    );
 
     return {
       ok: true,
       fileUrl: `/api/v1/storage/kyc/${user.userId}/${fileName}`,
       sizeBytes: buffer.length,
       mimeType: mime,
+      encrypted: true,
+      provider: stored.provider,
     };
   }
 
@@ -75,11 +81,36 @@ export class StorageController {
     if (user.role !== 'ADMIN' && user.userId !== ownerId) {
       throw new ForbiddenException('Not authorized to access this KYC document');
     }
+
+    if (
+      !ownerId ||
+      ownerId === '.' ||
+      ownerId === '..' ||
+      ownerId.includes('/') ||
+      ownerId.includes('\\')
+    ) {
+      throw new BadRequestException('Invalid ownerId');
+    }
+
     const safeName = path.basename(fileName);
-    const fullPath = path.join(UPLOAD_ROOT, ownerId, safeName);
-    if (!fs.existsSync(fullPath)) {
+    const result = await this.vault.getDecryptedObject(ownerId, safeName);
+    if (!result) {
       throw new NotFoundException('KYC file not found');
     }
-    return res.sendFile(fullPath);
+
+    const mimeType = result.mimeType || this.inferMimeType(safeName);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.status(200).send(result.buffer);
+  }
+
+  private inferMimeType(fileName: string): string {
+    const ext = path.extname(fileName).toLowerCase();
+    if (ext === '.png') return 'image/png';
+    if (ext === '.webp') return 'image/webp';
+    if (ext === '.pdf') return 'application/pdf';
+    if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+    return 'application/octet-stream';
   }
 }

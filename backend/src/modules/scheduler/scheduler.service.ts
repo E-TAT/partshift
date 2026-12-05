@@ -2,6 +2,7 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { QueueService } from './queue.service';
 
 @Injectable()
 export class SchedulerService implements OnModuleInit, OnModuleDestroy {
@@ -11,13 +12,25 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     private prisma: PrismaService,
     private adapters: AdaptersService,
     private realtime: RealtimeGateway,
+    private queueService: QueueService,
   ) {}
 
-  onModuleInit() {
-    if (process.env.NODE_ENV !== 'test') {
+  async onModuleInit() {
+    if (process.env.NODE_ENV === 'test') {
+      return;
+    }
+
+    const intervalMs = 60 * 1000;
+    const usingBullMq = await this.queueService.startSchedulerQueue(
+      intervalMs,
+      () => this.runCycle(),
+      'partshift-scheduler',
+    );
+
+    if (!usingBullMq) {
       this.timer = setInterval(() => {
         this.runCycle().catch(() => undefined);
-      }, 60 * 1000);
+      }, intervalMs);
     }
   }
 

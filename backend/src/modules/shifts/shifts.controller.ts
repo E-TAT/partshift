@@ -26,6 +26,38 @@ export class ShiftsController {
     private realtime: RealtimeGateway,
   ) {}
 
+  private async findNearbyShiftIdsPostGis(
+    lat: number,
+    lng: number,
+    radiusKm: number,
+    minPay: number,
+  ): Promise<string[] | null> {
+    if (!process.env.DATABASE_URL?.startsWith('postgres')) {
+      return null;
+    }
+
+    try {
+      const radiusMeters = Math.max(0, radiusKm) * 1000;
+      const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT s.id
+        FROM "Shift" s
+        INNER JOIN "Venue" v ON s."venueId" = v.id
+        WHERE s.status IN ('OPEN', 'FILLED')
+          AND s."moderationStatus" = 'APPROVED'
+          AND s."payRate" >= ${minPay}
+          AND ST_DWithin(
+            ST_SetSRID(ST_MakePoint(v.lng, v.lat), 4326)::geography,
+            ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography,
+            ${radiusMeters}
+          )
+      `;
+      return rows.map((row) => row.id);
+    } catch {
+      // Fall back to existing Prisma + Haversine query when PostGIS is unavailable
+      return null;
+    }
+  }
+
   @Get('catalog')
   async getCatalog() {
     const [cities, categories] = await Promise.all([
@@ -69,8 +101,14 @@ export class ShiftsController {
     const maxHours = maxHoursStr ? parseFloat(maxHoursStr) : 24;
     const instantOnly = instantBookStr === 'true';
 
+    const postgisShiftIds = await this.findNearbyShiftIdsPostGis(lat, lng, radiusKm, minPay);
+    if (postgisShiftIds !== null && postgisShiftIds.length === 0) {
+      return [];
+    }
+
     const shifts = await this.prisma.shift.findMany({
       where: {
+        ...(postgisShiftIds !== null ? { id: { in: postgisShiftIds } } : {}),
         status: { in: ['OPEN', 'FILLED'] },
         moderationStatus: 'APPROVED',
         payRate: { gte: minPay },

@@ -1,10 +1,13 @@
 import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import cookieParser = require('cookie-parser');
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { AdaptersService } from '../src/integrations/adapters.service';
 
 describe('PartShift End-to-End Lifecycle', () => {
   let app: INestApplication;
@@ -447,5 +450,92 @@ describe('PartShift End-to-End Lifecycle', () => {
     expect(receiptRes.body.transferStatus).toBe('PROCESSED');
 
     await prisma.shift.delete({ where: { id: p4ShiftId } });
+  });
+
+  it('verifies Phase 5 readiness, push token registration, PSENC1 encrypted KYC storage, and WhatsApp/FCM payload builders', async () => {
+    // 1. Health readiness endpoint
+    const readyRes = await request(app.getHttpServer())
+      .get('/api/v1/health/ready')
+      .expect(200);
+    expect(readyRes.body.status).toBe('ok');
+    expect(readyRes.body.db).toBe('connected');
+    expect(['bullmq', 'local_timer']).toContain(readyRes.body.redisMode);
+    expect(readyRes.body.storageProvider).toBeTruthy();
+    expect(readyRes.body.otpProvider).toBeTruthy();
+
+    // 2. Push token registration persists on User in Prisma
+    const testPushToken = `fcm_e2e_token_${Date.now()}`;
+    const pushRes = await request(app.getHttpServer())
+      .post('/api/v1/workers/me/push-token')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .send({ token: testPushToken, platform: 'ANDROID_FCM' })
+      .expect(201);
+    expect(pushRes.body.ok).toBe(true);
+    expect(pushRes.body.pushToken).toBe(testPushToken);
+    expect(pushRes.body.pushPlatform).toBe('ANDROID_FCM');
+
+    const dbUser = await prisma.user.findUnique({
+      where: { id: pushRes.body.userId },
+      select: { pushToken: true, pushPlatform: true },
+    });
+    expect(dbUser?.pushToken).toBe(testPushToken);
+    expect(dbUser?.pushPlatform).toBe('ANDROID_FCM');
+
+    // 3. KYC upload encrypts at rest with PSENC1 header and decrypts identically for ADMIN
+    const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const expectedPngBytes = Buffer.from(pngBase64, 'base64');
+
+    const uploadRes = await request(app.getHttpServer())
+      .post('/api/v1/storage/kyc-upload')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .send({ side: 'front', base64Data: `data:image/png;base64,${pngBase64}` })
+      .expect(201);
+    expect(uploadRes.body.ok).toBe(true);
+    expect(uploadRes.body.encrypted).toBe(true);
+    expect(uploadRes.body.fileUrl).toMatch(/^\/api\/v1\/storage\/kyc\/[^/]+\/[^/]+$/);
+
+    const urlMatch = (uploadRes.body.fileUrl as string).match(/\/api\/v1\/storage\/kyc\/([^/]+)\/([^/]+)$/);
+    expect(urlMatch).toBeTruthy();
+    const [, ownerId, fileName] = urlMatch!;
+    const diskPath = path.resolve(process.cwd(), 'uploads', 'kyc', ownerId, fileName);
+    expect(fs.existsSync(diskPath)).toBe(true);
+
+    const diskBytes = await fs.promises.readFile(diskPath);
+    expect(diskBytes.subarray(0, 6).toString('utf8')).toBe('PSENC1');
+    expect(diskBytes.subarray(0, 4).equals(expectedPngBytes.subarray(0, 4))).toBe(false);
+
+    const downloadRes = await request(app.getHttpServer())
+      .get(uploadRes.body.fileUrl)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(Buffer.isBuffer(downloadRes.body)).toBe(true);
+    expect((downloadRes.body as Buffer).equals(expectedPngBytes)).toBe(true);
+
+    // 4. WhatsApp Cloud API & FCM HTTP v1 payload builders
+    const adapters = app.get(AdaptersService);
+    const waPayload = adapters.buildWhatsAppOtpPayload('+919777700001', '654321');
+    expect(waPayload.messaging_product).toBe('whatsapp');
+    expect(waPayload.recipient_type).toBe('individual');
+    expect(waPayload.to).toBe('919777700001');
+    expect(waPayload.type).toBe('template');
+    expect(waPayload.template.components[0].parameters[0].text).toBe('654321');
+    expect(waPayload.template.components[1].parameters[0].text).toBe('654321');
+
+    const fcmPayload = adapters.buildFcmMessagePayload(
+      testPushToken,
+      'Shift Confirmed',
+      'Your evening shift starts at 18:00',
+      { shiftId: 'shift_123', round: 1 },
+    );
+    expect(fcmPayload.message.token).toBe(testPushToken);
+    expect(fcmPayload.message.notification).toEqual({
+      title: 'Shift Confirmed',
+      body: 'Your evening shift starts at 18:00',
+    });
+    expect(fcmPayload.message.data).toEqual({ shiftId: 'shift_123', round: '1' });
+    expect(fcmPayload.message.android).toEqual({ priority: 'high' });
+
+    await fs.promises.unlink(diskPath);
   });
 });

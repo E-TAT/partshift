@@ -1,5 +1,8 @@
 import { Controller, Get, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.module';
+import { PrismaService } from './prisma/prisma.service';
 import { AuthController } from './modules/auth/auth.controller';
 import { WorkersController } from './modules/workers/workers.controller';
 import { BusinessesController } from './modules/businesses/businesses.controller';
@@ -10,6 +13,7 @@ import { WebhooksController } from './modules/payments/webhooks.controller';
 import { SettlementService } from './modules/payments/settlement.service';
 import { AdminController } from './modules/admin/admin.controller';
 import { StorageController } from './modules/storage/storage.controller';
+import { QueueService } from './modules/scheduler/queue.service';
 import { SchedulerService } from './modules/scheduler/scheduler.service';
 import { AiClientService } from './integrations/ai-client.service';
 import { AdaptersService } from './integrations/adapters.service';
@@ -17,14 +21,49 @@ import { RealtimeGateway } from './realtime/realtime.gateway';
 
 @Controller('health')
 export class HealthController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly queueService: QueueService,
+  ) {}
+
   @Get()
   health() {
     return { status: 'ok', service: 'partshift-backend', timestamp: new Date().toISOString() };
   }
+
+  @Get('ready')
+  async ready() {
+    let db = 'connected';
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+    } catch {
+      db = 'error';
+    }
+
+    return {
+      status: db === 'connected' ? 'ok' : 'degraded',
+      service: 'partshift-backend',
+      db,
+      aiServiceUrl: process.env.AI_SERVICE_URL || 'http://localhost:8000',
+      redisMode: this.queueService.getMode(),
+      storageProvider: process.env.STORAGE_PROVIDER || 'local_disk',
+      otpProvider: process.env.OTP_PROVIDER || 'sandbox',
+      timestamp: new Date().toISOString(),
+    };
+  }
 }
 
 @Module({
-  imports: [PrismaModule],
+  imports: [
+    PrismaModule,
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 120,
+        skipIf: () => process.env.NODE_ENV === 'test',
+      },
+    ]),
+  ],
   controllers: [
     HealthController,
     AuthController,
@@ -37,6 +76,17 @@ export class HealthController {
     AdminController,
     StorageController,
   ],
-  providers: [AiClientService, AdaptersService, RealtimeGateway, SchedulerService, SettlementService],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+    AiClientService,
+    AdaptersService,
+    RealtimeGateway,
+    QueueService,
+    SchedulerService,
+    SettlementService,
+  ],
 })
 export class AppModule {}
