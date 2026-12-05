@@ -4,6 +4,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Headers,
   NotFoundException,
   Param,
   Post,
@@ -11,210 +12,66 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
-import { AdaptersService } from '../../integrations/adapters.service';
-import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { SettlementService } from './settlement.service';
 
 @Controller('payments')
 @UseGuards(JwtAuthGuard)
 export class PaymentsController {
   constructor(
     private prisma: PrismaService,
-    private adapters: AdaptersService,
-    private realtime: RealtimeGateway,
+    private settlement: SettlementService,
   ) {}
+
+  @Post('shifts/:shiftId/checkout-order')
+  @Roles('BUSINESS', 'ADMIN')
+  async createCheckoutOrder(
+    @CurrentUser() user: AuthUser,
+    @Param('shiftId') shiftId: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.settlement.createCheckoutOrder(user, shiftId, idempotencyKey);
+  }
+
+  @Post('shifts/:shiftId/verify-checkout')
+  @Roles('BUSINESS', 'ADMIN')
+  async verifyCheckout(
+    @CurrentUser() user: AuthUser,
+    @Param('shiftId') shiftId: string,
+    @Body()
+    body: {
+      razorpay_order_id: string;
+      razorpay_payment_id?: string;
+      razorpay_signature?: string;
+      sandboxAutoSign?: boolean;
+    },
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.settlement.settleShiftOrCheckout({
+      user,
+      shiftId,
+      orderId: body.razorpay_order_id,
+      paymentId: body.razorpay_payment_id,
+      signature: body.razorpay_signature,
+      sandboxAutoSign: body.sandboxAutoSign,
+      idempotencyKey,
+    });
+  }
 
   @Post('shifts/:shiftId/settle')
   @Roles('BUSINESS', 'ADMIN')
-  async settleShift(@CurrentUser() user: AuthUser, @Param('shiftId') shiftId: string) {
-    const shift = await this.prisma.shift.findUnique({
-      where: { id: shiftId },
-      include: {
-        business: true,
-        applications: {
-          where: { status: { in: ['APPROVED', 'CHECKED_OUT'] } },
-          include: { worker: true, attendance: true },
-        },
-      },
-    });
-
-    if (!shift) throw new NotFoundException('Shift not found');
-    if (user.role === 'BUSINESS' && shift.business.userId !== user.userId) {
-      throw new ForbiddenException('Not your shift');
-    }
-    if (shift.applications.length === 0) {
-      throw new BadRequestException('No approved or checked-out workers to settle for this shift');
-    }
-
-    // Determine applicable commission rate from Pricing Engine
-    const rule = await this.prisma.commissionRule.findFirst({
-      where: {
-        isActive: true,
-        OR: [
-          { cityId: shift.cityId, categoryId: shift.categoryId, isSurge: shift.isSurge },
-          { cityId: null, categoryId: null, isSurge: shift.isSurge },
-          { cityId: null, categoryId: null },
-        ],
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    const isZeroFeeTrial =
-      shift.business.zeroFeeUntil && shift.business.zeroFeeUntil.getTime() > Date.now();
-    const feePct = isZeroFeeTrial ? 0 : rule?.feePercent ?? 10.0;
-
-    const scheduledHours = Math.max(
-      1,
-      (shift.endAt.getTime() - shift.startAt.getTime()) / (1000 * 3600),
-    );
-
-    const workerPayouts = shift.applications.map((app) => {
-      const hours = app.attendance?.approvedMinutes
-        ? app.attendance.approvedMinutes / 60
-        : scheduledHours;
-      const wage =
-        shift.payType === 'FIXED'
-          ? shift.payRate
-          : Math.round(hours * shift.payRate * 100) / 100;
-      return { app, wage };
-    });
-
-    const grossWageAmount = workerPayouts.reduce((sum, p) => sum + p.wage, 0);
-    const platformFeeAmount = Math.round(((grossWageAmount * feePct) / 100) * 100) / 100;
-    const gstOnFeeAmount = Math.round(platformFeeAmount * 0.18 * 100) / 100;
-    const totalPaidAmount = Math.round((grossWageAmount + platformFeeAmount + gstOnFeeAmount) * 100) / 100;
-
-    const settlement = await this.adapters.executeSplitSettlement({
-      shiftId,
-      totalAmount: totalPaidAmount,
-      grossWages: grossWageAmount,
-      platformFee: platformFeeAmount,
-      gstOnFee: gstOnFeeAmount,
-      workerTransfers: workerPayouts.map((w) => ({
-        workerUserId: w.app.worker.userId,
-        upiVpa: w.app.worker.upiVpa,
-        amount: w.wage,
-      })),
-    });
-
-    const payment = await this.prisma.$transaction(async (tx) => {
-      const payRecord = await tx.payment.create({
-        data: {
-          shiftId,
-          businessId: shift.businessId,
-          grossWageAmount,
-          platformFeeAmount,
-          gstOnFeeAmount,
-          totalPaidAmount,
-          gatewayOrderId: settlement.gatewayOrderId,
-          gatewayPaymentId: settlement.gatewayPaymentId,
-          splitSettlementRef: settlement.splitSettlementRef,
-          invoiceNumber: settlement.invoiceNumber,
-          status: 'SETTLED',
-          paidAt: settlement.settledAt,
-        },
-      });
-
-      // Double-entry ledger updates
-      const platformAcc = await tx.ledgerAccount.upsert({
-        where: { code: 'PLATFORM_REVENUE' },
-        update: { balance: { increment: platformFeeAmount } },
-        create: { code: 'PLATFORM_REVENUE', type: 'REVENUE', balance: platformFeeAmount },
-      });
-      await tx.ledgerEntry.create({
-        data: {
-          accountId: platformAcc.id,
-          referenceId: payRecord.id,
-          direction: 'CREDIT',
-          amount: platformFeeAmount,
-          description: `Success fee (${feePct}%) for shift ${shift.title}`,
-        },
-      });
-
-      const gstAcc = await tx.ledgerAccount.upsert({
-        where: { code: 'GST_PAYABLE' },
-        update: { balance: { increment: gstOnFeeAmount } },
-        create: { code: 'GST_PAYABLE', type: 'LIABILITY', balance: gstOnFeeAmount },
-      });
-      await tx.ledgerEntry.create({
-        data: {
-          accountId: gstAcc.id,
-          referenceId: payRecord.id,
-          direction: 'CREDIT',
-          amount: gstOnFeeAmount,
-          description: `18% GST on platform fee (${settlement.invoiceNumber})`,
-        },
-      });
-
-      for (const { app, wage } of workerPayouts) {
-        const wAcc = await tx.ledgerAccount.upsert({
-          where: { code: `WORKER_${app.worker.userId}` },
-          update: { balance: { increment: wage } },
-          create: {
-            code: `WORKER_${app.worker.userId}`,
-            userId: app.worker.userId,
-            type: 'LIABILITY',
-            balance: wage,
-          },
-        });
-        await tx.ledgerEntry.create({
-          data: {
-            accountId: wAcc.id,
-            referenceId: payRecord.id,
-            direction: 'CREDIT',
-            amount: wage,
-            description: `Instant UPI payout (${app.worker.upiVpa || 'Wallet'}) for ${shift.title}`,
-          },
-        });
-
-        await tx.shiftApplication.update({
-          where: { id: app.id },
-          data: { status: 'SETTLED' },
-        });
-        await tx.workerProfile.update({
-          where: { id: app.workerId },
-          data: { completedShifts: { increment: 1 } },
-        });
-      }
-
-      await tx.shift.update({
-        where: { id: shiftId },
-        data: { status: 'SETTLED' },
-      });
-
-      return payRecord;
-    });
-
-    for (const { app, wage } of workerPayouts) {
-      await this.adapters.notifyUser(
-        app.worker.userId,
-        'PUSH',
-        'Instant Payout Settled!',
-        `₹${wage} credited via split settlement (${settlement.invoiceNumber}).`,
-        { shiftId, paymentId: payment.id },
-      );
-      this.realtime.emitWorkerEvent(app.worker.id, 'payout_settled', { shiftId, amount: wage });
-    }
-
-    this.realtime.emitShiftUpdate(shiftId, 'shift_settled', { payment });
-
-    return {
-      payment,
-      feePercentApplied: feePct,
-      zeroFeeTrialApplied: Boolean(isZeroFeeTrial),
-      workerPayouts: workerPayouts.map((w) => ({
-        workerId: w.app.workerId,
-        workerName: w.app.worker.fullName,
-        upiVpa: w.app.worker.upiVpa,
-        netWage: w.wage,
-      })),
-    };
+  async settleShift(
+    @CurrentUser() user: AuthUser,
+    @Param('shiftId') shiftId: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.settlement.settleShiftOrCheckout({ user, shiftId, idempotencyKey });
   }
 
   @Get('invoices/:paymentId')
   async getInvoice(@Param('paymentId') paymentId: string) {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
-      include: { business: true, shift: { include: { venue: true } } },
+      include: { business: true, shift: { include: { venue: true } }, payoutTransfers: true },
     });
     if (!payment) throw new NotFoundException('Invoice not found');
     return payment;
@@ -274,6 +131,10 @@ export class PaymentsController {
       : scheduledHours;
     const netWage =
       app.shift.payType === 'FIXED' ? app.shift.payRate : Math.round(hours * app.shift.payRate * 100) / 100;
+    const transfer = await this.prisma.payoutTransfer.findFirst({
+      where: { applicationId },
+      orderBy: { createdAt: 'desc' },
+    });
 
     return {
       receiptId: `PS-RCPT-${app.id.slice(0, 8).toUpperCase()}`,
@@ -286,7 +147,10 @@ export class PaymentsController {
       overtimeMinutes: app.attendance?.overtimeMinutes ?? 0,
       netWageInr: netWage,
       invoiceNumber: app.shift.payments?.[0]?.invoiceNumber || 'PENDING',
-      settledAt: app.shift.payments?.[0]?.paidAt || app.updatedAt,
+      utr: transfer?.utr || null,
+      transferStatus: transfer?.status || 'PENDING',
+      providerTransferId: transfer?.providerTransferId || null,
+      settledAt: transfer?.processedAt || app.shift.payments?.[0]?.paidAt || app.updatedAt,
     };
   }
 

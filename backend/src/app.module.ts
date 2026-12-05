@@ -6,6 +6,8 @@ import { BusinessesController } from './modules/businesses/businesses.controller
 import { ShiftsController } from './modules/shifts/shifts.controller';
 import { AttendanceController } from './modules/attendance/attendance.controller';
 import { PaymentsController } from './modules/payments/payments.controller';
+import { WebhooksController } from './modules/payments/webhooks.controller';
+import { SettlementService } from './modules/payments/settlement.service';
 import { AdminController } from './modules/admin/admin.controller';
 import { StorageController } from './modules/storage/storage.controller';
 import { SchedulerService } from './modules/scheduler/scheduler.service';
@@ -31,9 +33,10 @@ export class HealthController {
     ShiftsController,
     AttendanceController,
     PaymentsController,
+    WebhooksController,
     AdminController,
     StorageController,
   ],
-  providers: [AiClientService, AdaptersService, RealtimeGateway, SchedulerService],
+  providers: [AiClientService, AdaptersService, RealtimeGateway, SchedulerService, SettlementService],
 })
 export class AppModule {}

@@ -92,11 +92,44 @@ struct WalletTxDto: Codable, Identifiable {
     let createdAt: String
 }
 
+struct PayoutTransferDto: Codable, Identifiable {
+    let id: String
+    let amountInr: Double
+    let upiVpa: String?
+    let utr: String?
+    let status: String
+}
+
 struct WalletDto: Codable {
     let balance: Double
     let upiVpa: String?
     let payoutVerified: Bool
     let transactions: [WalletTxDto]
+    let payoutTransfers: [PayoutTransferDto]?
+}
+
+struct GatewayOrderDto: Codable {
+    let gatewayOrderId: String
+    let amountPaise: Int
+    let currency: String
+    let provider: String
+    let mode: String
+}
+
+struct CheckoutOrderResponse: Codable {
+    let order: GatewayOrderDto
+}
+
+struct SettlePaymentDto: Codable {
+    let id: String
+    let invoiceNumber: String
+    let gatewayOrderId: String
+    let totalPaidAmount: Double
+    let status: String
+}
+
+struct VerifyCheckoutResponse: Codable {
+    let payment: SettlePaymentDto
 }
 
 struct CheckInResponse: Codable {

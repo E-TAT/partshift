@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
@@ -22,7 +23,7 @@ describe('PartShift End-to-End Lifecycle', () => {
       imports: [AppModule],
     }).compile();
 
-    app = moduleRef.createNestApplication();
+    app = moduleRef.createNestApplication({ rawBody: true });
     app.use(cookieParser());
     app.setGlobalPrefix('api/v1');
     await app.init();
@@ -289,5 +290,162 @@ describe('PartShift End-to-End Lifecycle', () => {
 
     // Cleanup test shift
     await prisma.shift.delete({ where: { id: shiftId } });
+  });
+
+  it('creates idempotent gateway checkout order, verifies HMAC webhook, creates PayoutTransfer UTRs, and blocks double-settlement', async () => {
+    const startAt = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+    const endAt = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+
+    const createRes = await request(app.getHttpServer())
+      .post('/api/v1/shifts')
+      .set('Authorization', `Bearer ${bizToken}`)
+      .send({
+        venueId,
+        title: 'Phase 4 Razorpay Route Settlement Test',
+        roleName: 'Event Host',
+        description: 'Corporate event check-in desk and guest hospitality.',
+        requiredHeadcount: 2,
+        startAt,
+        endAt,
+        payType: 'HOURLY',
+        payRate: 250,
+        instantBook: true,
+      })
+      .expect(201);
+
+    const p4ShiftId = createRes.body.shift.id;
+
+    const applyRes = await request(app.getHttpServer())
+      .post(`/api/v1/shifts/${p4ShiftId}/apply`)
+      .set('Authorization', `Bearer ${workerToken}`)
+      .expect(201);
+    const p4AppId = applyRes.body.id;
+
+    const tokenRes = await request(app.getHttpServer())
+      .get(`/api/v1/attendance/shifts/${p4ShiftId}/token`)
+      .set('Authorization', `Bearer ${bizToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/attendance/check-in')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .send({ shiftId: p4ShiftId, lat: 12.9352, lng: 77.6245, method: 'OTP', proof: tokenRes.body.otp })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/attendance/check-out')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .send({ shiftId: p4ShiftId, lat: 12.9352, lng: 77.6245, method: 'OTP', proof: tokenRes.body.otp })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/attendance/${p4AppId}/approve`)
+      .set('Authorization', `Bearer ${bizToken}`)
+      .send({ approvedMinutes: 240 })
+      .expect(201);
+
+    const walletBefore = await request(app.getHttpServer())
+      .get('/api/v1/workers/me/wallet')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .expect(200);
+    const balanceBefore = walletBefore.body.balance;
+
+    // 1. Idempotent Checkout Order creation
+    const idemKey = `order-key-${p4ShiftId}`;
+    const order1 = await request(app.getHttpServer())
+      .post(`/api/v1/payments/shifts/${p4ShiftId}/checkout-order`)
+      .set('Authorization', `Bearer ${bizToken}`)
+      .set('Idempotency-Key', idemKey)
+      .expect(201);
+    const order2 = await request(app.getHttpServer())
+      .post(`/api/v1/payments/shifts/${p4ShiftId}/checkout-order`)
+      .set('Authorization', `Bearer ${bizToken}`)
+      .set('Idempotency-Key', idemKey)
+      .expect(201);
+
+    expect(order1.body.order.gatewayOrderId).toMatch(/^order_rzp_/);
+    expect(order2.body.order.gatewayOrderId).toBe(order1.body.order.gatewayOrderId);
+    expect(order1.body.payment.status).toBe('PENDING');
+
+    // 2. Tampered checkout signature must be rejected
+    await request(app.getHttpServer())
+      .post(`/api/v1/payments/shifts/${p4ShiftId}/verify-checkout`)
+      .set('Authorization', `Bearer ${bizToken}`)
+      .send({
+        razorpay_order_id: order1.body.order.gatewayOrderId,
+        razorpay_payment_id: 'pay_tampered_123',
+        razorpay_signature: 'invalid_hex_sig',
+      })
+      .expect(400);
+
+    // 3. Tampered webhook HMAC must be rejected with 401
+    const webhookBody = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_rzp_webhook_001',
+            order_id: order1.body.order.gatewayOrderId,
+          },
+        },
+      },
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/webhooks/payment-gateway')
+      .set('Content-Type', 'application/json')
+      .set('x-razorpay-signature', 'bad_signature')
+      .send(webhookBody)
+      .expect(401);
+
+    // 4. Valid HMAC webhook settles order and creates PayoutTransfer with UTR
+    const validSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET || 'partshift_dev_webhook_secret')
+      .update(webhookBody)
+      .digest('hex');
+
+    const whRes1 = await request(app.getHttpServer())
+      .post('/api/v1/webhooks/payment-gateway')
+      .set('Content-Type', 'application/json')
+      .set('x-razorpay-signature', validSig)
+      .send(webhookBody)
+      .expect(201);
+    expect(whRes1.body.paymentStatus).toBe('SETTLED');
+
+    const walletAfter1 = await request(app.getHttpServer())
+      .get('/api/v1/workers/me/wallet')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .expect(200);
+    expect(walletAfter1.body.balance).toBe(balanceBefore + 1000);
+    expect(walletAfter1.body.payoutTransfers[0].utr).toMatch(/^UTRPS/);
+
+    // 5. Webhook replay & repeat settle call must NEVER double-credit worker
+    await request(app.getHttpServer())
+      .post('/api/v1/webhooks/payment-gateway')
+      .set('Content-Type', 'application/json')
+      .set('x-razorpay-signature', validSig)
+      .send(webhookBody)
+      .expect(201);
+
+    const replaySettle = await request(app.getHttpServer())
+      .post(`/api/v1/payments/shifts/${p4ShiftId}/settle`)
+      .set('Authorization', `Bearer ${bizToken}`)
+      .expect(201);
+    expect(replaySettle.body.idempotentReplay).toBe(true);
+
+    const walletAfter2 = await request(app.getHttpServer())
+      .get('/api/v1/workers/me/wallet')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .expect(200);
+    expect(walletAfter2.body.balance).toBe(balanceBefore + 1000);
+
+    // Receipt includes UTR
+    const receiptRes = await request(app.getHttpServer())
+      .get(`/api/v1/payments/receipts/${p4AppId}`)
+      .set('Authorization', `Bearer ${workerToken}`)
+      .expect(200);
+    expect(receiptRes.body.utr).toMatch(/^UTRPS/);
+    expect(receiptRes.body.transferStatus).toBe('PROCESSED');
+
+    await prisma.shift.delete({ where: { id: p4ShiftId } });
   });
 });

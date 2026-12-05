@@ -266,6 +266,26 @@ struct WorkerTabsView: View {
                         }
                         .font(PartShiftFont.button)
                     }
+                    if let transfers = wallet?.payoutTransfers, !transfers.isEmpty {
+                        Section("Split Payout UTRs") {
+                            ForEach(transfers) { trf in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(trf.upiVpa ?? "Wallet") · \(trf.status)")
+                                            .font(PartShiftFont.labelSmall)
+                                        Text("UTR: \(trf.utr ?? "Processing")")
+                                            .font(PartShiftFont.bodySmall)
+                                            .foregroundStyle(StitchColors.onSurfaceVariant)
+                                    }
+                                    Spacer()
+                                    Text("+₹\(Int(trf.amountInr))")
+                                        .font(PartShiftFont.financialMedium)
+                                        .monospacedDigit()
+                                        .foregroundStyle(StitchColors.primary)
+                                }
+                            }
+                        }
+                    }
                     Section("Transactions") {
                         ForEach(wallet?.transactions ?? []) { tx in
                             HStack {

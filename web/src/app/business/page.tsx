@@ -33,6 +33,7 @@ export default function BusinessDashboard() {
   const [catalog, setCatalog] = useState<{ cities: any[]; categories: any[] }>({ cities: [], categories: [] });
   const [selectedShiftId, setSelectedShiftId] = useState<string>('');
   const [tokenInfo, setTokenInfo] = useState<any>(null);
+  const [checkoutModal, setCheckoutModal] = useState<any>(null);
   const [invoiceModal, setInvoiceModal] = useState<any>(null);
   const [tab, setTab] = useState<'shifts' | 'venues' | 'analytics'>('shifts');
   const [statusMsg, setStatusMsg] = useState('');
@@ -191,9 +192,45 @@ export default function BusinessDashboard() {
     await loadAll();
   }
 
+  async function handleOpenCheckout(shiftId: string) {
+    try {
+      const orderRes = await apiFetch(`/payments/shifts/${shiftId}/checkout-order`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': `web-order-${shiftId}` },
+      });
+      setCheckoutModal({ shiftId, ...orderRes });
+    } catch (err: any) {
+      setStatusMsg(err.message);
+    }
+  }
+
+  async function handleConfirmGatewayCheckout() {
+    if (!checkoutModal) return;
+    try {
+      const orderId = checkoutModal.order?.gatewayOrderId;
+      const res = await apiFetch(`/payments/shifts/${checkoutModal.shiftId}/verify-checkout`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': `web-verify-${orderId}` },
+        body: JSON.stringify({
+          razorpay_order_id: orderId,
+          sandboxAutoSign: true,
+        }),
+      });
+      setCheckoutModal(null);
+      setInvoiceModal(res);
+      setStatusMsg('Razorpay Route split payout settled & UTRs issued!');
+      await loadAll();
+    } catch (err: any) {
+      setStatusMsg(err.message);
+    }
+  }
+
   async function handleSettle(shiftId: string) {
     try {
-      const res = await apiFetch(`/payments/shifts/${shiftId}/settle`, { method: 'POST' });
+      const res = await apiFetch(`/payments/shifts/${shiftId}/settle`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': `web-settle-${shiftId}` },
+      });
       setInvoiceModal(res);
       await loadAll();
     } catch (err: any) {
@@ -605,10 +642,16 @@ export default function BusinessDashboard() {
                           <AlertTriangle className="w-3.5 h-3.5" /> Request Backup
                         </button>
                         <button
-                          onClick={() => handleSettle(activeShift.id)}
+                          onClick={() => handleOpenCheckout(activeShift.id)}
                           className="px-4 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold flex items-center gap-1.5"
                         >
-                          <CreditCard className="w-3.5 h-3.5" /> Settle Split Payout
+                          <CreditCard className="w-3.5 h-3.5" /> Gateway Checkout
+                        </button>
+                        <button
+                          onClick={() => handleSettle(activeShift.id)}
+                          className="px-3.5 py-2 rounded-full border border-light-outline dark:border-dark-outline text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          Quick Settle
                         </button>
                         {activeShift.payments?.[0] && (
                           <button
@@ -795,19 +838,80 @@ export default function BusinessDashboard() {
             </div>
           )}
 
+          {checkoutModal && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+              <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline max-w-lg w-full p-6 space-y-4">
+                <div>
+                  <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container">
+                    Razorpay Route · {checkoutModal.order?.mode === 'live' ? 'Live' : 'HMAC Sandbox'}
+                  </span>
+                  <h3 className="text-lg font-bold tracking-[-0.015em] mt-2">Confirm Gateway Split Settlement</h3>
+                </div>
+                <div className="text-sm space-y-2.5 border-y border-light-outline dark:border-dark-outline py-3.5 tabular-nums">
+                  <div className="flex justify-between">
+                    <span>Gateway Order</span>
+                    <strong className="font-mono text-xs font-semibold">{checkoutModal.order?.gatewayOrderId}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Gross Worker Wages ({checkoutModal.breakdown?.workersCount} workers)</span>
+                    <span className="font-bold">₹{checkoutModal.breakdown?.grossWageAmount}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Platform Fee ({checkoutModal.breakdown?.feePercentApplied}%)</span>
+                    <span className="font-bold">₹{checkoutModal.breakdown?.platformFeeAmount}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>GST (18% on fee)</span>
+                    <span className="font-bold">₹{checkoutModal.breakdown?.gstOnFeeAmount}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-base pt-2.5 border-t border-light-outline dark:border-dark-outline">
+                    <span>Total Payable</span>
+                    <span className="font-bold text-light-primary dark:text-dark-primary">₹{checkoutModal.breakdown?.totalPaidAmount}</span>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleConfirmGatewayCheckout}
+                    className="flex-1 py-2.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold text-sm"
+                  >
+                    Authorize &amp; Route Split Payout
+                  </button>
+                  <button
+                    onClick={() => setCheckoutModal(null)}
+                    className="px-4 py-2.5 rounded-full border border-light-outline dark:border-dark-outline text-sm font-medium"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {invoiceModal && (
             <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
               <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline max-w-lg w-full p-6 space-y-4">
                 <h3 className="text-lg font-bold tracking-[-0.015em]">GST Split Settlement Receipt</h3>
                 <div className="text-sm space-y-2.5 border-y border-light-outline dark:border-dark-outline py-3.5 tabular-nums">
                   <div className="flex justify-between"><span>Invoice #</span><strong className="font-mono font-semibold">{invoiceModal.payment.invoiceNumber}</strong></div>
+                  <div className="flex justify-between"><span>Gateway Order</span><span className="font-mono text-xs">{invoiceModal.payment.gatewayOrderId}</span></div>
                   <div className="flex justify-between"><span>Gross Worker Wages</span><span className="font-bold">₹{invoiceModal.payment.grossWageAmount}</span></div>
-                  <div className="flex justify-between"><span>Platform Fee ({invoiceModal.feePercentApplied}%)</span><span className="font-bold">₹{invoiceModal.payment.platformFeeAmount}</span></div>
+                  <div className="flex justify-between"><span>Platform Fee ({invoiceModal.feePercentApplied ?? 10}%)</span><span className="font-bold">₹{invoiceModal.payment.platformFeeAmount}</span></div>
                   <div className="flex justify-between"><span>GST (18% on fee)</span><span className="font-bold">₹{invoiceModal.payment.gstOnFeeAmount}</span></div>
                   <div className="flex justify-between font-bold text-base pt-2.5 border-t border-light-outline dark:border-dark-outline">
                     <span>Total Settled</span><span className="font-bold">₹{invoiceModal.payment.totalPaidAmount}</span>
                   </div>
                 </div>
+                {invoiceModal.workerPayouts?.length > 0 && (
+                  <div className="space-y-1.5 text-xs">
+                    <div className="font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">Worker Split Transfers</div>
+                    {invoiceModal.workerPayouts.map((w: any, idx: number) => (
+                      <div key={idx} className="flex justify-between items-center p-2 rounded-lg bg-light-background dark:bg-dark-surface-elevated">
+                        <span>{w.workerName || w.upiVpa || 'Worker'} · <span className="font-mono">{w.utr || 'SETTLED'}</span></span>
+                        <strong className="font-bold tabular-nums">₹{w.netWage}</strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="flex gap-2">
                   <button onClick={() => handlePrintInvoice(invoiceModal.payment.id)} className="flex-1 py-2.5 rounded-full border border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold text-sm">
                     Print / Save PDF Invoice

@@ -55,6 +55,7 @@ model WorkerProfile {
   updatedAt         DateTime @updatedAt
 
   applications      ShiftApplication[]
+  payoutTransfers   PayoutTransfer[]
 }
 
 model BusinessProfile {
@@ -238,13 +239,53 @@ model Payment {
   platformFeeAmount  Float
   gstOnFeeAmount     Float
   totalPaidAmount    Float
-  gatewayOrderId     String
+  provider           String   @default("razorpay_route")
+  gatewayOrderId     String   @unique
   gatewayPaymentId   String?
+  gatewaySignature   String?
   splitSettlementRef String?
   invoiceNumber      String
   status             String   @default("PENDING") // PENDING | SETTLED | FAILED
   paidAt             DateTime?
   createdAt          DateTime @default(now())
+
+  payoutTransfers    PayoutTransfer[]
+}
+
+model PayoutTransfer {
+  id                 String   @id @default(uuid())
+  paymentId          String
+  payment            Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  workerId           String
+  worker             WorkerProfile @relation(fields: [workerId], references: [id])
+  applicationId      String
+  amountInr          Float
+  upiVpa             String?
+  provider           String   @default("razorpay_route")
+  providerTransferId String?
+  utr                String?
+  status             String   @default("PENDING") // PENDING | PROCESSED | FAILED | REVERSED
+  failureReason      String?
+  processedAt        DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([paymentId])
+  @@index([workerId])
+  @@index([status])
+}
+
+model IdempotencyKey {
+  id           String   @id @default(uuid())
+  key          String   @unique
+  scope        String
+  requestHash  String
+  responseJson String
+  statusCode   Int      @default(200)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 model LedgerAccount {

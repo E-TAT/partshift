@@ -129,7 +129,19 @@ data class WorkerMeDto(
 )
 
 data class WalletTxDto(val id: String, val direction: String, val amount: Double, val description: String, val createdAt: String)
-data class WalletDto(val balance: Double, val upiVpa: String?, val payoutVerified: Boolean, val transactions: List<WalletTxDto>)
+data class PayoutTransferDto(val id: String, val amountInr: Double, val upiVpa: String?, val utr: String?, val status: String)
+data class WalletDto(
+    val balance: Double,
+    val upiVpa: String?,
+    val payoutVerified: Boolean,
+    val transactions: List<WalletTxDto>,
+    val payoutTransfers: List<PayoutTransferDto>? = null
+)
+data class GatewayOrderDto(val gatewayOrderId: String, val amountPaise: Int, val currency: String, val provider: String, val mode: String)
+data class CheckoutOrderRes(val order: GatewayOrderDto)
+data class VerifyCheckoutReq(val razorpay_order_id: String, val sandboxAutoSign: Boolean = true)
+data class SettlePaymentDto(val id: String, val invoiceNumber: String, val gatewayOrderId: String, val totalPaidAmount: Double, val status: String)
+data class VerifyCheckoutRes(val payment: SettlePaymentDto, val idempotentReplay: Boolean? = null)
 
 data class CheckInReq(val shiftId: String, val lat: Double, val lng: Double, val isMockLocation: Boolean, val method: String, val proof: String)
 data class CheckInRes(val ok: Boolean, val distanceM: Int)
@@ -214,6 +226,19 @@ interface PartShiftApi {
 
     @POST("attendance/{appId}/approve")
     suspend fun approveAttendance(@Path("appId") appId: String, @Body body: Map<String, Int>): Map<String, Any>
+
+    @POST("payments/shifts/{shiftId}/checkout-order")
+    suspend fun createCheckoutOrder(
+        @Path("shiftId") shiftId: String,
+        @Header("Idempotency-Key") idempotencyKey: String
+    ): CheckoutOrderRes
+
+    @POST("payments/shifts/{shiftId}/verify-checkout")
+    suspend fun verifyCheckout(
+        @Path("shiftId") shiftId: String,
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body req: VerifyCheckoutReq
+    ): VerifyCheckoutRes
 }
 
 object ApiClient {

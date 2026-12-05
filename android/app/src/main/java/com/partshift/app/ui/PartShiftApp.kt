@@ -366,6 +366,24 @@ fun PartShiftApp() {
                         }
                         Spacer(Modifier.height(10.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(wallet?.payoutTransfers ?: emptyList()) { trf ->
+                                Card(Modifier.fillMaxWidth()) {
+                                    Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("${trf.upiVpa ?: "Wallet"} • ${trf.status}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                            Text("UTR: ${trf.utr ?: "Processing"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text(
+                                            "+₹${trf.amountInr}",
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
                             items(wallet?.transactions ?: emptyList()) { tx ->
                                 Card(Modifier.fillMaxWidth()) {
                                     Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -452,6 +470,23 @@ fun PartShiftApp() {
                                         }
                                     }) { Text("Request Backup") }
                                 }
+                                OutlinedButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        scope.launch {
+                                            try {
+                                                val orderRes = ApiClient.api.createCheckoutOrder(sh.id, "and-order-${sh.id}")
+                                                val verified = ApiClient.api.verifyCheckout(
+                                                    sh.id,
+                                                    "and-verify-${orderRes.order.gatewayOrderId}",
+                                                    VerifyCheckoutReq(orderRes.order.gatewayOrderId, true)
+                                                )
+                                                statusBanner = "Settled ₹${verified.payment.totalPaidAmount} (${verified.payment.invoiceNumber})"
+                                                refreshData()
+                                            } catch (e: Exception) { statusBanner = e.message ?: "Checkout error" }
+                                        }
+                                    }
+                                ) { Text("Gateway Checkout & Split Payout") }
                                 sh.applications?.filter { it.status == "CHECKED_OUT" }?.forEach { app ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Text("${app.worker?.fullName ?: "Worker"} checked out", style = MaterialTheme.typography.bodySmall)

@@ -190,6 +190,12 @@ export class WorkersController {
       orderBy: { updatedAt: 'desc' },
     });
 
+    const payoutTransfers = await this.prisma.payoutTransfer.findMany({
+      where: { workerId: profile.id },
+      orderBy: { createdAt: 'desc' },
+      take: 25,
+    });
+
     return {
       balance: ledgerAccount?.balance ?? 0,
       upiVpa: profile.upiVpa,
@@ -197,6 +203,7 @@ export class WorkersController {
       bankIfsc: profile.bankIfsc,
       payoutVerified: profile.payoutVerified,
       transactions: ledgerAccount?.entries ?? [],
+      payoutTransfers,
       completedShiftPayouts: settledApps,
     };
   }

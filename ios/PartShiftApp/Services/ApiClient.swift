@@ -27,6 +27,7 @@ final class ApiClient: ObservableObject {
         path: String,
         method: String = "GET",
         body: [String: Any]? = nil,
+        extraHeaders: [String: String] = [:],
         retryOn401: Bool = true
     ) async throws -> T {
         guard let url = URL(string: "\(baseURL)\(path)") else {
@@ -35,6 +36,9 @@ final class ApiClient: ObservableObject {
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (k, v) in extraHeaders {
+            req.setValue(v, forHTTPHeaderField: k)
+        }
         if let token = accessToken {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
@@ -229,5 +233,22 @@ final class ApiClient: ObservableObject {
 
     func requestBackup(shiftId: String) async throws {
         let _: [String: Int] = try await request(path: "/shifts/\(shiftId)/request-backup", method: "POST")
+    }
+
+    func createCheckoutOrder(shiftId: String) async throws -> CheckoutOrderResponse {
+        try await request(
+            path: "/payments/shifts/\(shiftId)/checkout-order",
+            method: "POST",
+            extraHeaders: ["Idempotency-Key": "ios-order-\(shiftId)"]
+        )
+    }
+
+    func verifyCheckout(shiftId: String, orderId: String) async throws -> VerifyCheckoutResponse {
+        try await request(
+            path: "/payments/shifts/\(shiftId)/verify-checkout",
+            method: "POST",
+            body: ["razorpay_order_id": orderId, "sandboxAutoSign": true],
+            extraHeaders: ["Idempotency-Key": "ios-verify-\(orderId)"]
+        )
     }
 }

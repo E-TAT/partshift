@@ -431,8 +431,19 @@ export default function WorkerWebPortal() {
                 <input value={upiVpa} onChange={(e) => setUpiVpa(e.target.value)} placeholder="UPI ID (e.g. aarav@okaxis)" className="w-full px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm" required />
                 <button className="px-5 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-sm font-semibold">Save &amp; Verify UPI</button>
               </form>
-              <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 space-y-2">
-                <h3 className="font-bold text-sm">Ledger Transactions</h3>
+              <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 space-y-3">
+                <h3 className="font-bold text-sm">Split Payout Transfers &amp; Ledger</h3>
+                {wallet?.payoutTransfers?.map((trf: any) => (
+                  <div key={trf.id} className="p-2.5 border border-light-outline dark:border-dark-outline rounded-xl text-xs flex justify-between items-center gap-2">
+                    <div>
+                      <div className="font-semibold">{trf.upiVpa || 'PartShift Wallet'} · {trf.status}</div>
+                      <div className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        UTR: {trf.utr || 'Processing'}
+                      </div>
+                    </div>
+                    <strong className="font-bold text-light-primary dark:text-dark-primary tabular-nums">+₹{trf.amountInr}</strong>
+                  </div>
+                ))}
                 {wallet?.transactions?.map((tx: any) => (
                   <div key={tx.id} className="p-2.5 border border-light-outline dark:border-dark-outline rounded-xl text-xs flex justify-between">
                     <span>{tx.description}</span>
@@ -492,6 +503,7 @@ export default function WorkerWebPortal() {
                   <div className="flex justify-between"><span>Shift</span><strong>{receipt.shiftTitle}</strong></div>
                   <div className="flex justify-between"><span>Approved Hours</span><span className="font-mono">{receipt.approvedHours}h (OT: {receipt.overtimeMinutes}m)</span></div>
                   <div className="flex justify-between"><span>UPI Destination</span><span>{receipt.upiVpa}</span></div>
+                  {receipt.utr && <div className="flex justify-between"><span>UTR Reference</span><span className="font-mono">{receipt.utr} ({receipt.transferStatus})</span></div>}
                   <div className="flex justify-between font-bold text-base pt-2"><span>Net Paid</span><span className="font-bold tabular-nums">₹{receipt.netWageInr}</span></div>
                 </div>
                 <button onClick={() => setReceipt(null)} className="w-full py-2.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold">Close</button>

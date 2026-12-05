@@ -69,6 +69,20 @@ struct BusinessManagerView: View {
                                 .font(PartShiftFont.buttonSmall)
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+
+                                Button("Gateway Pay") {
+                                    Task {
+                                        do {
+                                            let ord = try await api.createCheckoutOrder(shiftId: shift.id)
+                                            let settled = try await api.verifyCheckout(shiftId: shift.id, orderId: ord.order.gatewayOrderId)
+                                            banner = "Settled ₹\(Int(settled.payment.totalPaidAmount)) (\(settled.payment.invoiceNumber))"
+                                            shifts = (try? await api.fetchBusinessShifts()) ?? []
+                                        } catch { banner = error.localizedDescription }
+                                    }
+                                }
+                                .font(PartShiftFont.buttonSmall)
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                             }
 
                             ForEach((shift.applications ?? []).filter { $0.status == "CHECKED_OUT" }) { app in
