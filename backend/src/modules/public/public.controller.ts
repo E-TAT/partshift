@@ -11,6 +11,7 @@ import { v4 as uuid } from 'uuid';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { AccountDeletionService, maskPhoneNumber } from '../auth/account-deletion.service';
+import { isTestingEnabled } from '../../common/testing-config';
 
 @Controller('public')
 export class PublicController {
@@ -19,6 +20,17 @@ export class PublicController {
     private readonly adapters: AdaptersService,
     private readonly accountDeletion: AccountDeletionService,
   ) {}
+
+  @Get('auth-config')
+  getAuthConfig() {
+    const testing = isTestingEnabled();
+    const isLiveOtp = process.env.NODE_ENV === 'production' || process.env.OTP_MODE === 'live';
+    return {
+      testing,
+      otpMode: isLiveOtp ? 'live' : 'sandbox',
+      otpProvider: process.env.OTP_PROVIDER || 'sandbox',
+    };
+  }
 
   @Get('marketplace-summary')
   async getMarketplaceSummary() {

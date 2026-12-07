@@ -802,4 +802,45 @@ describe('PartShift Security, Integrity & Feature Gate E2E (PS-01..PS-19)', () =
       .expect(201);
     expect(pubDel.body.referenceCode).toMatch(/^PS-DEL-/);
   });
+
+  it('Test Area config toggle: allows entry without real OTP when testing=true and strictly requires real OTP when testing=false', async () => {
+    const testAreaPhone = '+919666600099';
+    createdUserPhones.push(testAreaPhone);
+    const prevTesting = process.env.TESTING;
+
+    try {
+      // 1. testing = true -> public config reports true and allows random / no-OTP login
+      process.env.TESTING = 'true';
+      const cfgTrue = await request(app.getHttpServer())
+        .get('/api/v1/public/auth-config')
+        .expect(200);
+      expect(cfgTrue.body.testing).toBe(true);
+
+      const randomOtpLogin = await request(app.getHttpServer())
+        .post('/api/v1/auth/test-area/login')
+        .send({ phone: testAreaPhone, otp: '739184', role: 'WORKER', fullName: 'Test Area Worker' })
+        .expect(201);
+      expect(randomOtpLogin.body.accessToken).toBeTruthy();
+
+      // 2. testing = false -> /public/auth-config reports false, test-area/login is 403, and fixed 123456 bypass is blocked
+      process.env.TESTING = 'false';
+      const cfgFalse = await request(app.getHttpServer())
+        .get('/api/v1/public/auth-config')
+        .expect(200);
+      expect(cfgFalse.body.testing).toBe(false);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/test-area/login')
+        .send({ phone: testAreaPhone, otp: '123456', role: 'WORKER' })
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/otp/verify')
+        .send({ phone: testAreaPhone, otp: '123456', role: 'WORKER' })
+        .expect(400);
+    } finally {
+      if (prevTesting === undefined) delete process.env.TESTING;
+      else process.env.TESTING = prevTesting;
+    }
+  });
 });

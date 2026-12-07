@@ -5,6 +5,7 @@ import { AiClientService } from './integrations/ai-client.service';
 import { VaultService } from './modules/storage/vault.service';
 import { RealtimeGateway } from './realtime/realtime.gateway';
 import { JWT_SECRET } from './common/auth.guard';
+import { isTestingEnabled } from './common/testing-config';
 import {
   generateAttendanceToken,
   haversineDistanceMeters,
@@ -243,6 +244,26 @@ describe('PartShift Unit Tests (PS-01, PS-02, PS-03, PS-05, PS-19)', () => {
       const tok = generateAttendanceToken('shift_1', 'venue_1');
       expect(verifyAttendanceProof('shift_1', 'venue_1', 'OTP', tok.otp)).toBe(true);
       expect(verifyAttendanceProof('shift_1', 'venue_1', 'QR', tok.qrPayload)).toBe(true);
+    });
+  });
+
+  describe('Test Area config switch (testing = true | false)', () => {
+    it('enforces TESTING=true/false and always locks testing=false in production or live OTP mode', () => {
+      process.env.NODE_ENV = 'development';
+      process.env.OTP_MODE = 'sandbox';
+      process.env.TESTING = 'true';
+      expect(isTestingEnabled()).toBe(true);
+
+      process.env.TESTING = 'false';
+      expect(isTestingEnabled()).toBe(false);
+
+      process.env.TESTING = 'true';
+      process.env.NODE_ENV = 'production';
+      expect(isTestingEnabled()).toBe(false);
+
+      process.env.NODE_ENV = 'development';
+      process.env.OTP_MODE = 'live';
+      expect(isTestingEnabled()).toBe(false);
     });
   });
 });

@@ -31,6 +31,8 @@ export function OtpAuthFlow({
 }: OtpAuthFlowProps) {
   const router = useRouter();
   const demoMode = isDemoMode();
+  const [backendTesting, setBackendTesting] = useState(false);
+  const testAccessEnabled = demoMode || backendTesting;
 
   const [role, setRole] = useState<'WORKER' | 'BUSINESS' | 'ADMIN'>(
     mode === 'ADMIN' ? 'ADMIN' : initialRole,
@@ -57,13 +59,23 @@ export function OtpAuthFlow({
   const [statusNote, setStatusNote] = useState('');
 
   useEffect(() => {
+    apiFetch<{ testing?: boolean }>('/public/auth-config', {}, false)
+      .then((cfg) => {
+        if (cfg?.testing) {
+          setBackendTesting(true);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     if (mode !== 'ADMIN' && initialRole) {
       setRole(initialRole);
-      if (demoMode && !otpSent) {
+      if (testAccessEnabled && !otpSent) {
         setPhone(initialRole === 'WORKER' ? '+919777700001' : '+919888800001');
       }
     }
-  }, [initialRole, mode, demoMode, otpSent]);
+  }, [initialRole, mode, testAccessEnabled, otpSent]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -84,8 +96,26 @@ export function OtpAuthFlow({
     setProviderUnavailable(false);
     setOtpSent(false);
     setOtp('');
-    if (demoMode) {
+    if (testAccessEnabled) {
       setPhone(nextRole === 'BUSINESS' ? '+919888800001' : '+919777700001');
+    }
+  }
+
+  async function handleTestAreaLogin(targetPhone: string, targetRole: UserRole) {
+    setError('');
+    setProviderUnavailable(false);
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ user: { role: UserRole } }>('/auth/test-area/login', {
+        method: 'POST',
+        body: JSON.stringify({ phone: targetPhone, role: targetRole }),
+      });
+      const safeTarget = isSafeNextPath(nextPath, res.user.role) || getPortalHome(res.user.role);
+      router.push(safeTarget);
+    } catch (err: any) {
+      setError(err.message || 'Test area login failed.');
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -112,7 +142,7 @@ export function OtpAuthFlow({
       setMaskedDestination(res.maskedDestination || maskPhoneDisplay(phone));
       setResendCooldown(res.resendAfterSeconds ?? 30);
       setExpiresIn(res.expiresInSeconds ?? 600);
-      if (demoMode && res.devOtp) {
+      if (testAccessEnabled && res.devOtp) {
         setOtp(res.devOtp);
       } else {
         setOtp('');
@@ -282,7 +312,7 @@ export function OtpAuthFlow({
                   htmlFor={`${inputIdPrefix}-otp`}
                   className="block text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant"
                 >
-                  6-Digit Verification Code {demoMode ? '(Demo: 123456)' : ''}
+                  6-Digit Verification Code {testAccessEnabled ? '(Test Area: 123456)' : ''}
                 </label>
                 {expiresIn > 0 && (
                   <span className="text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -362,37 +392,44 @@ export function OtpAuthFlow({
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
 
-        {demoMode && (
+        {testAccessEnabled && (
           <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-wrap items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            <span>Demo Sandbox:</span>
+            <span>Test Area (<code className="font-mono">testing = true</code>):</span>
             {mode === 'ADMIN' ? (
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => handleVerify('+919000000001', 'ADMIN')}
+                onClick={() => handleTestAreaLogin('+919000000001', 'ADMIN')}
                 className="min-h-[44px] px-2.5 text-light-primary dark:text-dark-primary font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
               >
-                Demo Admin Ops
+                Enter Admin Ops
               </button>
             ) : (
               <>
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => handleVerify('+919888800001', 'BUSINESS')}
+                  onClick={() => handleTestAreaLogin('+919888800001', 'BUSINESS')}
                   className="min-h-[44px] px-2.5 text-light-primary dark:text-dark-primary font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
                 >
-                  Demo Business
+                  Enter Business
                 </button>
                 <span aria-hidden="true">•</span>
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => handleVerify('+919777700001', 'WORKER')}
+                  onClick={() => handleTestAreaLogin('+919777700001', 'WORKER')}
                   className="min-h-[44px] px-2.5 text-light-primary dark:text-dark-primary font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
                 >
-                  Demo Worker
+                  Enter Worker
                 </button>
+                <span aria-hidden="true">•</span>
+                <Link
+                  href="/test-area"
+                  className="min-h-[44px] inline-flex items-center px-2 text-light-primary dark:text-dark-primary font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
+                >
+                  Open Test Area
+                </Link>
               </>
             )}
           </div>

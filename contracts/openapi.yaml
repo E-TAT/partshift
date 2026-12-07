@@ -846,6 +846,40 @@ paths:
               schema:
                 $ref: "#/components/schemas/OtpAttemptError"
 
+  /auth/test-area/login:
+    post:
+      tags: [Auth]
+      summary: Enter site via Test Area using 1-click, fixed, or random OTP when testing=true in config
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string }
+                otp: { type: string }
+                role: { type: string, enum: [WORKER, BUSINESS, ADMIN] }
+                fullName: { type: string }
+                companyName: { type: string }
+      responses:
+        "200":
+          description: Authenticated session issued in Test Area
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "201":
+          description: Authenticated session issued in Test Area
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /auth/refresh:
     post:
       tags: [Auth]
@@ -1145,6 +1179,23 @@ paths:
               schema:
                 $ref: "#/components/schemas/AccountDeletionBlockedError"
         "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /public/auth-config:
+    get:
+      tags: [Public]
+      summary: Get public authentication testing mode flag (`testing=true|false`) and OTP mode
+      security: []
+      responses:
+        "200":
+          description: Public non-secret auth configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  testing: { type: boolean }
+                  otpMode: { type: string }
+                  otpProvider: { type: string }
 
   /workers/me:
     get:

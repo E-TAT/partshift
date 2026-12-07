@@ -28,6 +28,7 @@ import {
 } from '../../common/auth.guard';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { AccountDeletionService, maskPhoneNumber } from './account-deletion.service';
+import { isTestingEnabled } from '../../common/testing-config';
 
 const ACCESS_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
 const REFRESH_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -148,8 +149,9 @@ export class AuthController {
 
     const isProd = process.env.NODE_ENV === 'production';
     const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
-    const isSandbox = !isLiveOtp;
-    const otp = isSandbox
+    const testingEnabled = isTestingEnabled();
+    const useFixedSandboxOtp = !isLiveOtp && testingEnabled;
+    const otp = useFixedSandboxOtp
       ? '123456'
       : String(Math.floor(100000 + Math.random() * 900000));
     const maxAttempts = Math.max(1, Number(process.env.OTP_MAX_ATTEMPTS ?? 5));
@@ -178,10 +180,134 @@ export class AuthController {
       phone,
       maskedDestination: maskPhoneNumber(phone),
       channel: dispatch.channel,
+      testing: testingEnabled,
       expiresInSeconds: 600,
       resendAfterSeconds: cooldownSec,
-      ...(isSandbox && dispatch.devOtp ? { devOtp: dispatch.devOtp } : {}),
+      ...(useFixedSandboxOtp && dispatch.devOtp ? { devOtp: dispatch.devOtp } : {}),
     };
+  }
+
+  private async issueUserSession(
+    user: any,
+    role: 'WORKER' | 'BUSINESS' | 'ADMIN',
+    phone: string,
+    body: { fullName?: string; companyName?: string },
+    req: Request,
+    res: Response,
+  ) {
+    let resolvedUser = user;
+    if (!resolvedUser) {
+      if (role === 'ADMIN' && !isAdminProvisionedPhone(phone)) {
+        throw new ForbiddenException(
+          'Admin access is restricted to provisioned administrator accounts.',
+        );
+      }
+      resolvedUser = await this.prisma.user.create({
+        data: {
+          phone,
+          role,
+          status: 'ACTIVE',
+          ...(role === 'WORKER'
+            ? {
+                workerProfile: {
+                  create: {
+                    fullName: body.fullName || 'New Worker',
+                  },
+                },
+              }
+            : {}),
+          ...(role === 'BUSINESS'
+            ? {
+                businessProfile: {
+                  create: {
+                    companyName: body.companyName || 'New Business Partner',
+                    zeroFeeUntil: new Date(Date.now() + 14 * 24 * 3600 * 1000),
+                  },
+                },
+              }
+            : {}),
+        },
+        include: { workerProfile: true, businessProfile: true },
+      });
+    }
+
+    if (resolvedUser.status === 'BANNED' || resolvedUser.status === 'SUSPENDED') {
+      throw new ForbiddenException(`Account is ${resolvedUser.status.toLowerCase()}`);
+    }
+
+    const sessionId = uuid();
+    const payload: AuthUser = {
+      userId: resolvedUser.id,
+      phone: resolvedUser.phone,
+      role: resolvedUser.role as AuthUser['role'],
+      sessionId,
+    };
+
+    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: '2h' });
+    const refreshToken = jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: '30d' });
+
+    await this.prisma.session.create({
+      data: {
+        id: sessionId,
+        userId: resolvedUser.id,
+        refreshToken: hashRefreshToken(refreshToken),
+        userAgent: (req.headers['user-agent'] || '').slice(0, 255) || null,
+        ipAddress: req.ip || null,
+        expiresAt: new Date(Date.now() + REFRESH_MAX_AGE_MS),
+      },
+    });
+
+    setAuthCookies(res, accessToken, refreshToken);
+
+    return {
+      accessToken,
+      refreshToken,
+      sessionId,
+      user: {
+        id: resolvedUser.id,
+        phone: resolvedUser.phone,
+        role: resolvedUser.role,
+        status: resolvedUser.status,
+        workerProfile: resolvedUser.workerProfile,
+        businessProfile: resolvedUser.businessProfile,
+      },
+    };
+  }
+
+  @Post('test-area/login')
+  async testAreaLogin(
+    @Body()
+    body: {
+      phone: string;
+      otp?: string;
+      role?: 'WORKER' | 'BUSINESS' | 'ADMIN';
+      fullName?: string;
+      companyName?: string;
+    },
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!isTestingEnabled()) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'TEST_AREA_DISABLED',
+        message: 'Test area login is disabled (testing = false). Verify with a real OTP.',
+      });
+    }
+
+    const phone = (body.phone || '').trim();
+    if (!phone || phone.length < 10) {
+      throw new BadRequestException('Valid phone number is required');
+    }
+
+    const suppliedOtp = body.otp?.trim();
+    if (suppliedOtp && !/^\d{4,6}$/.test(suppliedOtp)) {
+      throw new BadRequestException('Test area OTP must be 4-6 digits or left empty');
+    }
+
+    const user = await this.assertRoleAndAdminEligibility(phone, body.role);
+    const role = body.role || (user?.role as 'WORKER' | 'BUSINESS' | 'ADMIN') || 'WORKER';
+    return this.issueUserSession(user, role, phone, body, req, res);
   }
 
   @Post('otp/verify')
@@ -203,11 +329,12 @@ export class AuthController {
       throw new BadRequestException('phone and otp are required');
     }
 
-    let user = await this.assertRoleAndAdminEligibility(phone, body.role);
+    const user = await this.assertRoleAndAdminEligibility(phone, body.role);
 
     const isProd = process.env.NODE_ENV === 'production';
     const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
-    const allowFixedBypass = !isLiveOtp && otp === '123456';
+    const testingEnabled = isTestingEnabled();
+    const allowFixedBypass = testingEnabled && !isLiveOtp && otp === '123456';
 
     const latestOtp = await this.prisma.otpCode.findFirst({
       where: {
@@ -333,83 +460,8 @@ export class AuthController {
       });
     }
 
-    if (!user) {
-      const role = body.role || 'WORKER';
-      if (role === 'ADMIN' && !isAdminProvisionedPhone(phone)) {
-        throw new ForbiddenException(
-          'Admin access is restricted to provisioned administrator accounts.',
-        );
-      }
-      user = await this.prisma.user.create({
-        data: {
-          phone,
-          role,
-          status: 'ACTIVE',
-          ...(role === 'WORKER'
-            ? {
-                workerProfile: {
-                  create: {
-                    fullName: body.fullName || 'New Worker',
-                  },
-                },
-              }
-            : {}),
-          ...(role === 'BUSINESS'
-            ? {
-                businessProfile: {
-                  create: {
-                    companyName: body.companyName || 'New Business Partner',
-                    zeroFeeUntil: new Date(Date.now() + 14 * 24 * 3600 * 1000),
-                  },
-                },
-              }
-            : {}),
-        },
-        include: { workerProfile: true, businessProfile: true },
-      });
-    }
-
-    if (user.status === 'BANNED' || user.status === 'SUSPENDED') {
-      throw new ForbiddenException(`Account is ${user.status.toLowerCase()}`);
-    }
-
-    const sessionId = uuid();
-    const payload: AuthUser = {
-      userId: user.id,
-      phone: user.phone,
-      role: user.role as AuthUser['role'],
-      sessionId,
-    };
-
-    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: '2h' });
-    const refreshToken = jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: '30d' });
-
-    await this.prisma.session.create({
-      data: {
-        id: sessionId,
-        userId: user.id,
-        refreshToken: hashRefreshToken(refreshToken),
-        userAgent: (req.headers['user-agent'] || '').slice(0, 255) || null,
-        ipAddress: req.ip || null,
-        expiresAt: new Date(Date.now() + REFRESH_MAX_AGE_MS),
-      },
-    });
-
-    setAuthCookies(res, accessToken, refreshToken);
-
-    return {
-      accessToken,
-      refreshToken,
-      sessionId,
-      user: {
-        id: user.id,
-        phone: user.phone,
-        role: user.role,
-        status: user.status,
-        workerProfile: user.workerProfile,
-        businessProfile: user.businessProfile,
-      },
-    };
+    const role = body.role || (user?.role as 'WORKER' | 'BUSINESS' | 'ADMIN') || 'WORKER';
+    return this.issueUserSession(user, role, phone, body, req, res);
   }
 
   @Post('refresh')
