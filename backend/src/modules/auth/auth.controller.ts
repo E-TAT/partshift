@@ -82,11 +82,44 @@ function isAdminProvisionedPhone(phone: string): boolean {
 
 @Controller('auth')
 export class AuthController {
+  private readonly otpVerifyLocks = new Map<string, Promise<void>>();
+
   constructor(
     private prisma: PrismaService,
     private adapters: AdaptersService,
     private accountDeletion: AccountDeletionService,
   ) {}
+
+  private async withPhoneOtpLock<T>(phone: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.otpVerifyLocks.get(phone) || Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = prev.then(() => current);
+    this.otpVerifyLocks.set(phone, chained);
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.otpVerifyLocks.get(phone) === chained) {
+        this.otpVerifyLocks.delete(phone);
+      }
+    }
+  }
+
+  private throwOtpLocked(): never {
+    throw new HttpException(
+      {
+        statusCode: 429,
+        code: 'OTP_LOCKED',
+        message: 'Too many invalid OTP attempts. Request a new code.',
+        remainingAttempts: 0,
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
 
   private async assertRoleAndAdminEligibility(
     phone: string,
@@ -336,42 +369,34 @@ export class AuthController {
     const testingEnabled = isTestingEnabled();
     const allowFixedBypass = testingEnabled && !isLiveOtp && otp === '123456';
 
-    const latestOtp = await this.prisma.otpCode.findFirst({
-      where: {
-        phone,
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    await this.withPhoneOtpLock(phone, async () => {
+      const latestOtp = await this.prisma.otpCode.findFirst({
+        where: {
+          phone,
+          expiresAt: { gt: new Date() },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
 
-    if (!allowFixedBypass) {
-      if (!latestOtp) {
-        throw new BadRequestException('Invalid or expired OTP');
-      }
+      if (!allowFixedBypass) {
+        if (!latestOtp) {
+          throw new BadRequestException('Invalid or expired OTP');
+        }
 
-      if (latestOtp.attempts >= latestOtp.maxAttempts) {
-        await this.prisma.otpCode.updateMany({
-          where: { id: latestOtp.id, consumed: false },
-          data: { consumed: true },
-        });
-        throw new HttpException(
-          {
-            statusCode: 429,
-            code: 'OTP_LOCKED',
-            message: 'Too many invalid OTP attempts. Request a new code.',
-            remainingAttempts: 0,
-          },
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
+        if (latestOtp.attempts >= latestOtp.maxAttempts) {
+          await this.prisma.otpCode.updateMany({
+            where: { id: latestOtp.id, consumed: false },
+            data: { consumed: true },
+          });
+          this.throwOtpLocked();
+        }
 
-      if (latestOtp.consumed) {
-        throw new BadRequestException('Invalid or expired OTP');
-      }
+        if (latestOtp.consumed) {
+          throw new BadRequestException('Invalid or expired OTP');
+        }
 
-      if (latestOtp.code !== otp) {
-        const outcome = await this.prisma.$transaction(async (tx) => {
-          const incremented = await tx.otpCode.updateMany({
+        if (latestOtp.code !== otp) {
+          const incremented = await this.prisma.otpCode.updateMany({
             where: {
               id: latestOtp.id,
               consumed: false,
@@ -380,85 +405,54 @@ export class AuthController {
             data: { attempts: { increment: 1 } },
           });
 
-          const current = await tx.otpCode.findUnique({ where: { id: latestOtp.id } });
+          const current = await this.prisma.otpCode.findUnique({ where: { id: latestOtp.id } });
           const attempts = current?.attempts ?? latestOtp.maxAttempts;
           const maxAttempts = current?.maxAttempts ?? latestOtp.maxAttempts;
 
-          if (incremented.count === 0) {
-            if (!current || attempts >= maxAttempts) {
-              if (current && !current.consumed) {
-                await tx.otpCode.updateMany({
-                  where: { id: latestOtp.id, consumed: false },
-                  data: { consumed: true },
-                });
-              }
-              return { locked: true, expiredOrConsumed: false, attempts, maxAttempts };
+          if (!current || attempts >= maxAttempts) {
+            if (current && !current.consumed) {
+              await this.prisma.otpCode.updateMany({
+                where: { id: latestOtp.id, consumed: false },
+                data: { consumed: true },
+              });
             }
-            return { locked: false, expiredOrConsumed: true, attempts, maxAttempts };
+            this.throwOtpLocked();
           }
 
-          if (attempts >= maxAttempts) {
-            await tx.otpCode.updateMany({
-              where: { id: latestOtp.id, consumed: false },
-              data: { consumed: true },
-            });
-            return { locked: true, expiredOrConsumed: false, attempts, maxAttempts };
+          if (incremented.count === 0) {
+            throw new BadRequestException('Invalid or expired OTP');
           }
 
-          return { locked: false, expiredOrConsumed: false, attempts, maxAttempts };
-        });
+          throw new BadRequestException({
+            statusCode: 400,
+            message: 'Invalid OTP',
+            remainingAttempts: Math.max(0, maxAttempts - attempts),
+          });
+        }
 
-        if (outcome.expiredOrConsumed) {
-          throw new BadRequestException('Invalid or expired OTP');
+        const claimed = await this.prisma.otpCode.updateMany({
+          where: {
+            id: latestOtp.id,
+            consumed: false,
+            attempts: { lt: latestOtp.maxAttempts },
+            expiresAt: { gt: new Date() },
+          },
+          data: { consumed: true },
+        });
+        if (claimed.count === 0) {
+          const refreshedOtp = await this.prisma.otpCode.findUnique({ where: { id: latestOtp.id } });
+          if (refreshedOtp && refreshedOtp.attempts >= refreshedOtp.maxAttempts) {
+            this.throwOtpLocked();
+          }
+          throw new BadRequestException('OTP has already been used or expired');
         }
-        if (outcome.locked) {
-          throw new HttpException(
-            {
-              statusCode: 429,
-              code: 'OTP_LOCKED',
-              message: 'Too many invalid OTP attempts. Request a new code.',
-              remainingAttempts: 0,
-            },
-            HttpStatus.TOO_MANY_REQUESTS,
-          );
-        }
-        throw new BadRequestException({
-          statusCode: 400,
-          message: 'Invalid OTP',
-          remainingAttempts: Math.max(0, outcome.maxAttempts - outcome.attempts),
+      } else if (latestOtp && !latestOtp.consumed) {
+        await this.prisma.otpCode.updateMany({
+          where: { id: latestOtp.id, consumed: false },
+          data: { consumed: true },
         });
       }
-
-      const claimed = await this.prisma.otpCode.updateMany({
-        where: {
-          id: latestOtp.id,
-          consumed: false,
-          attempts: { lt: latestOtp.maxAttempts },
-          expiresAt: { gt: new Date() },
-        },
-        data: { consumed: true },
-      });
-      if (claimed.count === 0) {
-        const refreshedOtp = await this.prisma.otpCode.findUnique({ where: { id: latestOtp.id } });
-        if (refreshedOtp && refreshedOtp.attempts >= refreshedOtp.maxAttempts) {
-          throw new HttpException(
-            {
-              statusCode: 429,
-              code: 'OTP_LOCKED',
-              message: 'Too many invalid OTP attempts. Request a new code.',
-              remainingAttempts: 0,
-            },
-            HttpStatus.TOO_MANY_REQUESTS,
-          );
-        }
-        throw new BadRequestException('OTP has already been used or expired');
-      }
-    } else if (latestOtp && !latestOtp.consumed) {
-      await this.prisma.otpCode.updateMany({
-        where: { id: latestOtp.id, consumed: false },
-        data: { consumed: true },
-      });
-    }
+    });
 
     const role = body.role || (user?.role as 'WORKER' | 'BUSINESS' | 'ADMIN') || 'WORKER';
     return this.issueUserSession(user, role, phone, body, req, res);
