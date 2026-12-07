@@ -1,12 +1,17 @@
 package com.partshift.app.ui
 
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -14,6 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.partshift.app.R
+import com.partshift.app.data.ThemeMode
+
+val LocalReduceMotion = compositionLocalOf { false }
 
 val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
@@ -151,12 +159,19 @@ object StitchTokens {
     val LightOnPrimary = Color(0xFFFFFFFF)
     val LightPrimaryContainer = Color(0xFFC1FFD3)
     val LightOnPrimaryContainer = Color(0xFF00210F)
+    val LightOnSurface = Color(0xFF18181B)
+    // PS-16 contrast-safe Zinc 600 (>6.5:1 on #F7F8FA and >7.0:1 on #FFFFFF)
+    val LightOnSurfaceVariant = Color(0xFF52525B)
 
     val Warning = Color(0xFFF59E0B)
-    val Error = Color(0xFFEF4444)
+    val ErrorLight = Color(0xFFB91C1C)
+    val ErrorDark = Color(0xFFF87171)
+    val ErrorContainerLight = Color(0xFFFEE2E2)
+    val ErrorContainerDark = Color(0xFF450A0A)
     val Success = Color(0xFF22C55E)
 
-    val CardBorder = BorderStroke(1.dp, DarkOutline)
+    @Composable
+    fun cardBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 }
 
 private val StitchDarkColorScheme = darkColorScheme(
@@ -171,7 +186,8 @@ private val StitchDarkColorScheme = darkColorScheme(
     surfaceVariant = StitchTokens.DarkSurfaceElevated,
     onSurfaceVariant = StitchTokens.DarkOnSurfaceVariant,
     outline = StitchTokens.DarkOutline,
-    error = StitchTokens.Error,
+    error = StitchTokens.ErrorDark,
+    errorContainer = StitchTokens.ErrorContainerDark,
 )
 
 private val StitchLightColorScheme = lightColorScheme(
@@ -180,20 +196,38 @@ private val StitchLightColorScheme = lightColorScheme(
     primaryContainer = StitchTokens.LightPrimaryContainer,
     onPrimaryContainer = StitchTokens.LightOnPrimaryContainer,
     background = StitchTokens.LightBackground,
+    onBackground = StitchTokens.LightOnSurface,
     surface = StitchTokens.LightSurface,
+    onSurface = StitchTokens.LightOnSurface,
     surfaceVariant = StitchTokens.LightSurfaceElevated,
+    onSurfaceVariant = StitchTokens.LightOnSurfaceVariant,
     outline = StitchTokens.LightOutline,
-    error = StitchTokens.Error,
+    error = StitchTokens.ErrorLight,
+    errorContainer = StitchTokens.ErrorContainerLight,
 )
 
 @Composable
 fun PartShiftTheme(
-    darkTheme: Boolean = true,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) StitchDarkColorScheme else StitchLightColorScheme,
-        typography = PartShiftTypography,
-        content = content,
-    )
+    val systemDark = isSystemInDarkTheme()
+    val useDark = when (themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val context = LocalContext.current
+    val animatorScale = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }.getOrDefault(1f)
+    val reduceMotion = animatorScale == 0f
+
+    CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+        MaterialTheme(
+            colorScheme = if (useDark) StitchDarkColorScheme else StitchLightColorScheme,
+            typography = PartShiftTypography,
+            content = content,
+        )
+    }
 }

@@ -20,7 +20,23 @@ def test_blocks_scam_and_low_wage_shift():
     assert res.json()["decision"] == "BLOCK"
 
 
-def test_candidate_scoring_and_surge_forecast():
+def test_allows_clean_shift():
+    res = client.post(
+        "/ai/moderation/shift-screen",
+        json={
+            "title": "Banquet Service Steward",
+            "description": "Evening dinner hospitality service and table setup.",
+            "payRate": 220,
+            "payType": "HOURLY",
+            "minWageFloor": 140,
+            "durationHours": 6,
+        },
+    )
+    assert res.status_code == 200
+    assert res.json()["decision"] == "ALLOW"
+
+
+def test_candidate_scoring_and_city_evidence_gated_forecast():
     rank = client.post(
         "/ai/match/score-one",
         json={
@@ -36,6 +52,12 @@ def test_candidate_scoring_and_surge_forecast():
     assert rank.status_code == 200
     assert rank.json()["matchScore"] > 80
 
-    forecast = client.get("/ai/forecast/surge?city=Bengaluru")
-    assert forecast.status_code == 200
-    assert len(forecast.json()["forecasts"]) == 7
+    insufficient = client.get("/ai/forecast/surge?city=Jaipur&historical_shift_count=2")
+    assert insufficient.status_code == 200
+    assert insufficient.json()["evidenceStatus"] == "INSUFFICIENT_CITY_DATA"
+    assert insufficient.json()["forecasts"] == []
+
+    sufficient = client.get("/ai/forecast/surge?city=Bengaluru&historical_shift_count=12")
+    assert sufficient.status_code == 200
+    assert sufficient.json()["evidenceStatus"] == "SUFFICIENT_CITY_DATA"
+    assert len(sufficient.json()["forecasts"]) == 7

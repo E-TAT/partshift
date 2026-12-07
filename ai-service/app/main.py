@@ -140,7 +140,17 @@ def compute_reliability(req: ReliabilityInput):
 
 
 @app.get("/ai/forecast/surge")
-def forecast_surge(city: str = "Bengaluru"):
+def forecast_surge(city: str = "Bengaluru", historical_shift_count: int = 0):
+    if historical_shift_count < 10:
+        return {
+            "city": city,
+            "horizonDays": 7,
+            "evidenceStatus": "INSUFFICIENT_CITY_DATA",
+            "historicalShiftCount": historical_shift_count,
+            "message": "Insufficient city-specific shift history for demand forecast (requires at least 10 historical shifts).",
+            "forecasts": [],
+        }
+
     today = date.today()
     days = []
     for i in range(7):
@@ -156,4 +166,10 @@ def forecast_surge(city: str = "Bengaluru"):
                 "recommendedStandbyBufferPct": 25 if mult >= 1.5 else (15 if mult >= 1.25 else 10),
             }
         )
-    return {"city": city, "horizonDays": 7, "forecasts": days}
+    return {
+        "city": city,
+        "horizonDays": 7,
+        "evidenceStatus": "SUFFICIENT_CITY_DATA",
+        "historicalShiftCount": historical_shift_count,
+        "forecasts": days,
+    }

@@ -21,15 +21,14 @@ export class QueueService implements OnModuleDestroy {
     return this.mode;
   }
 
-  /**
-   * Registers and runs a repeatable BullMQ job on queue `partshift-scheduler`
-   * only when `REDIS_URL` is explicitly configured and reachable.
-   * Returns `true` if BullMQ is active, or `false` to signal fallback to local timer.
-   */
   async startSchedulerQueue(
     intervalMs: number,
     processor: () => Promise<unknown>,
     queueName = 'partshift-scheduler',
+    hooks?: {
+      onRedisUnavailable?: () => void;
+      onRedisRecovered?: () => void;
+    },
   ): Promise<boolean> {
     const redisUrl = process.env.REDIS_URL?.trim();
     if (!redisUrl) {
@@ -48,12 +47,26 @@ export class QueueService implements OnModuleDestroy {
           lazyConnect: true,
           connectTimeout: 3000,
           retryStrategy: (times: number) => {
-            if (times > 3) return null;
-            return Math.min(times * 500, 2000);
+            if (times > 10) return 5000;
+            return Math.min(times * 500, 3000);
           },
         });
         client.on('error', (err: Error) => {
           this.logger.warn(`Redis (${role}) error: ${err.message}`);
+        });
+        client.on('close', () => {
+          if (this.mode === 'bullmq') {
+            this.mode = 'local_timer';
+            this.logger.warn(`Redis (${role}) connection closed; activating local_timer fallback`);
+            hooks?.onRedisUnavailable?.();
+          }
+        });
+        client.on('ready', () => {
+          if (this.mode !== 'bullmq' && this.queue && this.worker) {
+            this.mode = 'bullmq';
+            this.logger.log(`Redis (${role}) reconnected; resuming BullMQ scheduler`);
+            hooks?.onRedisRecovered?.();
+          }
         });
         return client;
       };

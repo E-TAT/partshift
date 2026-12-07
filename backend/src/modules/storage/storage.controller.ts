@@ -4,7 +4,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
-  NotFoundException,
+  HttpStatus,
   Param,
   Post,
   Res,
@@ -95,7 +95,12 @@ export class StorageController {
     const safeName = path.basename(fileName);
     const result = await this.vault.getDecryptedObject(ownerId, safeName);
     if (!result) {
-      throw new NotFoundException('KYC file not found');
+      return res.status(HttpStatus.GONE).json({
+        statusCode: HttpStatus.GONE,
+        code: 'LEGACY_REUPLOAD_REQUIRED',
+        evidenceStatus: 'LEGACY_REUPLOAD_REQUIRED',
+        message: 'KYC document is unavailable or stored in legacy format; user re-upload is required.',
+      });
     }
 
     const mimeType = result.mimeType || this.inferMimeType(safeName);

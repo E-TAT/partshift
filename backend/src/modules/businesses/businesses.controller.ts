@@ -1,8 +1,18 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
 import { maskDocNumber } from '../../common/geo.util';
+import { VaultService } from '../storage/vault.service';
 
 @Controller('businesses')
 @UseGuards(JwtAuthGuard)
@@ -20,7 +30,25 @@ export class BusinessesController {
       },
     });
     if (!business) throw new NotFoundException('Business profile not found');
-    return business;
+
+    const latestSub = await this.prisma.kycSubmission.findFirst({
+      where: { userId: user.userId, subjectType: 'BUSINESS' },
+      include: { decisionLogs: { orderBy: { createdAt: 'desc' } } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const latestKycSubmission = latestSub
+      ? {
+          ...latestSub,
+          evidenceStatus: VaultService.getEvidenceStatus(latestSub.frontImageUrl),
+        }
+      : null;
+
+    return {
+      ...business,
+      latestKycSubmission,
+      decisionHistory: latestSub?.decisionLogs ?? [],
+    };
   }
 
   @Patch('me')
@@ -29,14 +57,17 @@ export class BusinessesController {
     @CurrentUser() user: AuthUser,
     @Body() body: { companyName?: string; gstin?: string; businessType?: string; proTier?: boolean },
   ) {
-    if (body.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(body.gstin.toUpperCase())) {
+    if (
+      body.gstin &&
+      !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(body.gstin.toUpperCase())
+    ) {
       throw new BadRequestException('Invalid 15-character Indian GSTIN format');
     }
     return this.prisma.businessProfile.update({
       where: { userId: user.userId },
       data: {
         ...(body.companyName ? { companyName: body.companyName } : {}),
-        ...(body.gstin ? { gstin: body.gstin.toUpperCase(), kycStatus: 'VERIFIED' } : {}),
+        ...(body.gstin ? { gstin: body.gstin.toUpperCase() } : {}),
         ...(body.businessType ? { businessType: body.businessType } : {}),
         ...(body.proTier !== undefined ? { proTier: body.proTier } : {}),
       },
@@ -53,6 +84,16 @@ export class BusinessesController {
     if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(cleanGst)) {
       throw new BadRequestException('Valid 15-character Indian GSTIN is required');
     }
+
+    const certUrl = (body.certImageUrl || '').trim();
+    if (process.env.NODE_ENV === 'production' && !certUrl.startsWith('/api/v1/storage/kyc/')) {
+      throw new BadRequestException(
+        'Upload your GST registration certificate to the encrypted KYC vault before submitting',
+      );
+    }
+
+    const resolvedCertUrl = certUrl || 'https://sandbox-storage.partshift.local/kyc/gst-cert.jpg';
+
     const submission = await this.prisma.kycSubmission.create({
       data: {
         userId: user.userId,
@@ -60,17 +101,24 @@ export class BusinessesController {
         docType: 'GST_CERT',
         maskedNumber: maskDocNumber('GST_CERT', cleanGst),
         docHash: crypto.createHash('sha256').update(`GST:${cleanGst}`).digest('hex'),
-        frontImageUrl: body.certImageUrl || 'https://sandbox-storage.partshift.local/kyc/gst-cert.jpg',
+        frontImageUrl: resolvedCertUrl,
         livenessScore: 1.0,
         faceMatchScore: 1.0,
         status: 'PENDING_REVIEW',
       },
+      include: { decisionLogs: { orderBy: { createdAt: 'desc' } } },
     });
+
     await this.prisma.businessProfile.update({
       where: { userId: user.userId },
       data: { gstin: cleanGst, kycStatus: 'PENDING_REVIEW' },
     });
-    return submission;
+
+    return {
+      ...submission,
+      evidenceStatus: VaultService.getEvidenceStatus(submission.frontImageUrl),
+      decisionHistory: submission.decisionLogs,
+    };
   }
 
   @Get('me/venues')
@@ -111,6 +159,7 @@ export class BusinessesController {
         lng: Number(body.lng),
         geofenceRadiusM: body.geofenceRadiusM || 100,
       },
+      include: { city: true },
     });
   }
 

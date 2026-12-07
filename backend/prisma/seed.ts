@@ -286,6 +286,7 @@ async function main() {
         filledHeadcount: 1,
         startAt: tomorrowStart,
         endAt: tomorrowEnd,
+        timezone: 'Asia/Kolkata',
         payType: 'HOURLY',
         payRate: 220,
         instantBook: true,
@@ -310,6 +311,7 @@ async function main() {
         filledHeadcount: 0,
         startAt: sundayStart,
         endAt: sundayEnd,
+        timezone: 'Asia/Kolkata',
         payType: 'HOURLY',
         payRate: 200,
         instantBook: false,
@@ -333,6 +335,7 @@ async function main() {
         filledHeadcount: 0,
         startAt: new Date(now.getTime() + 26 * 3600 * 1000),
         endAt: new Date(now.getTime() + 34 * 3600 * 1000),
+        timezone: 'Asia/Kolkata',
         payType: 'HOURLY',
         payRate: 185,
         instantBook: true,
@@ -351,6 +354,78 @@ async function main() {
         matchScore: 95.2,
         noShowRisk: 0.04,
         lockInConfirmedAt: new Date(),
+      },
+    });
+
+    // Multi-city pilot venues & shifts (Mumbai & Delhi NCR)
+    const mumVenue = await prisma.venue.create({
+      data: {
+        businessId: bizProfile.id,
+        name: 'Bandra West Hospitality Studio',
+        address: 'Linking Road, Bandra West, Mumbai 400050',
+        cityId: mum.id,
+        lat: 19.0596,
+        lng: 72.8295,
+        geofenceRadiusM: 120,
+      },
+    });
+    const delVenue = await prisma.venue.create({
+      data: {
+        businessId: bizProfile.id,
+        name: 'Connaught Place Corporate Lounge',
+        address: 'Block B, Connaught Place, New Delhi 110001',
+        cityId: del.id,
+        lat: 28.6315,
+        lng: 77.2167,
+        geofenceRadiusM: 120,
+      },
+    });
+
+    await prisma.shift.create({
+      data: {
+        businessId: bizProfile.id,
+        venueId: mumVenue.id,
+        cityId: mum.id,
+        categoryId: catering.id,
+        title: 'Bandra Evening Lounge Hospitality Crew',
+        roleName: 'Hospitality Steward',
+        description: 'Evening guest seating, welcome beverage service, and lounge floor support.',
+        dressCode: 'Black Trousers, White Shirt, Formal Shoes',
+        requiredHeadcount: 6,
+        filledHeadcount: 0,
+        startAt: new Date(now.getTime() + 30 * 3600 * 1000),
+        endAt: new Date(now.getTime() + 36 * 3600 * 1000),
+        timezone: 'Asia/Kolkata',
+        payType: 'HOURLY',
+        payRate: 230,
+        instantBook: true,
+        isSurge: false,
+        status: 'OPEN',
+        moderationStatus: 'APPROVED',
+      },
+    });
+
+    await prisma.shift.create({
+      data: {
+        businessId: bizProfile.id,
+        venueId: delVenue.id,
+        cityId: del.id,
+        categoryId: events.id,
+        title: 'Connaught Place Seminar Registration Desk',
+        roleName: 'Event Registration Executive',
+        description: 'Check-in desk badge printing and attendee seating coordination.',
+        dressCode: 'Smart Casual Collared Shirt, Dark Trousers',
+        requiredHeadcount: 5,
+        filledHeadcount: 0,
+        startAt: new Date(now.getTime() + 48 * 3600 * 1000),
+        endAt: new Date(now.getTime() + 54 * 3600 * 1000),
+        timezone: 'Asia/Kolkata',
+        payType: 'HOURLY',
+        payRate: 210,
+        instantBook: false,
+        isSurge: false,
+        status: 'OPEN',
+        moderationStatus: 'APPROVED',
       },
     });
   }

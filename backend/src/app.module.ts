@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.module';
 import { PrismaService } from './prisma/prisma.service';
 import { AuthController } from './modules/auth/auth.controller';
+import { AccountDeletionService } from './modules/auth/account-deletion.service';
 import { WorkersController } from './modules/workers/workers.controller';
 import { BusinessesController } from './modules/businesses/businesses.controller';
 import { ShiftsController } from './modules/shifts/shifts.controller';
@@ -13,6 +14,11 @@ import { WebhooksController } from './modules/payments/webhooks.controller';
 import { SettlementService } from './modules/payments/settlement.service';
 import { AdminController } from './modules/admin/admin.controller';
 import { StorageController } from './modules/storage/storage.controller';
+import { PublicController } from './modules/public/public.controller';
+import {
+  NotificationsController,
+  UsersController,
+} from './modules/notifications/notifications.controller';
 import { QueueService } from './modules/scheduler/queue.service';
 import { SchedulerService } from './modules/scheduler/scheduler.service';
 import { AiClientService } from './integrations/ai-client.service';
@@ -75,12 +81,16 @@ export class HealthController {
     WebhooksController,
     AdminController,
     StorageController,
+    PublicController,
+    NotificationsController,
+    UsersController,
   ],
   providers: [
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
+    AccountDeletionService,
     AiClientService,
     AdaptersService,
     RealtimeGateway,

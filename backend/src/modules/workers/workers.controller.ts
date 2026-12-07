@@ -5,6 +5,27 @@ import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.gu
 import { maskDocNumber } from '../../common/geo.util';
 import { AiClientService } from '../../integrations/ai-client.service';
 import { AdaptersService } from '../../integrations/adapters.service';
+import { VaultService } from '../storage/vault.service';
+
+function isAdult18Plus(dobStr: string): boolean {
+  const trimmed = (dobStr || '').trim();
+  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) {
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return false;
+    const today = new Date();
+    const adultCutoff = new Date(today.getUTCFullYear() - 18, today.getUTCMonth(), today.getUTCDate());
+    return parsed <= adultCutoff;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const dob = new Date(Date.UTC(year, month, day));
+  if (Number.isNaN(dob.getTime())) return false;
+  const now = new Date();
+  const cutoff = new Date(Date.UTC(now.getUTCFullYear() - 18, now.getUTCMonth(), now.getUTCDate()));
+  return dob <= cutoff;
+}
 
 @Controller('workers')
 @UseGuards(JwtAuthGuard)
@@ -24,7 +45,7 @@ export class WorkersController {
         user: { select: { id: true, phone: true, role: true, status: true } },
         applications: {
           include: {
-            shift: { include: { venue: true, business: { select: { companyName: true, avgRating: true } } } },
+            shift: { include: { venue: true, business: { select: { companyName: true, avgRating: true, kycStatus: true } } } },
             attendance: true,
           },
           orderBy: { appliedAt: 'desc' },
@@ -32,17 +53,35 @@ export class WorkersController {
       },
     });
     if (!profile) throw new NotFoundException('Worker profile not found');
-    const notifications = await this.prisma.notification.findMany({
-      where: { userId: user.userId },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    });
+
+    const [notifications, latestSub] = await Promise.all([
+      this.prisma.notification.findMany({
+        where: { userId: user.userId },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      this.prisma.kycSubmission.findFirst({
+        where: { userId: user.userId, subjectType: 'WORKER' },
+        include: { decisionLogs: { orderBy: { createdAt: 'desc' } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const latestKycSubmission = latestSub
+      ? {
+          ...latestSub,
+          evidenceStatus: VaultService.getEvidenceStatus(latestSub.frontImageUrl),
+        }
+      : null;
+
     return {
       ...profile,
       skills: JSON.parse(profile.skillsJson || '[]'),
       languages: JSON.parse(profile.languagesJson || '[]'),
       availability: JSON.parse(profile.availabilityJson || '{}'),
       notifications,
+      latestKycSubmission,
+      decisionHistory: latestSub?.decisionLogs ?? [],
     };
   }
 
@@ -58,18 +97,15 @@ export class WorkersController {
       skills?: string[];
       languages?: string[];
       bio?: string;
+      collegeName?: string;
+      preferredArea?: string;
       availability?: Record<string, string[]>;
       homeLat?: number;
       homeLng?: number;
     },
   ) {
-    if (body.dob) {
-      const birth = new Date(body.dob);
-      const ageMs = Date.now() - birth.getTime();
-      const age = ageMs / (1000 * 60 * 60 * 24 * 365.25);
-      if (Number.isNaN(age) || age < 18) {
-        throw new BadRequestException('Workers must be 18 years or older to register on PartShift');
-      }
+    if (body.dob && !isAdult18Plus(body.dob)) {
+      throw new BadRequestException('Workers must be 18 years or older to register on PartShift');
     }
 
     const updated = await this.prisma.workerProfile.update({
@@ -81,6 +117,8 @@ export class WorkersController {
         ...(body.skills !== undefined ? { skillsJson: JSON.stringify(body.skills) } : {}),
         ...(body.languages !== undefined ? { languagesJson: JSON.stringify(body.languages) } : {}),
         ...(body.bio !== undefined ? { bio: body.bio } : {}),
+        ...(body.collegeName !== undefined ? { collegeName: body.collegeName } : {}),
+        ...(body.preferredArea !== undefined ? { preferredArea: body.preferredArea } : {}),
         ...(body.availability !== undefined
           ? { availabilityJson: JSON.stringify(body.availability) }
           : {}),
@@ -109,15 +147,26 @@ export class WorkersController {
     if (!body.docNumber || !body.dob) {
       throw new BadRequestException('docNumber and dob are required');
     }
-    const birth = new Date(body.dob);
-    const age = (Date.now() - birth.getTime()) / (1000 * 60 * 60 * 24 * 365.25);
-    if (Number.isNaN(age) || age < 18) {
-      throw new BadRequestException('Age verification failed: must be 18+');
+    if (!isAdult18Plus(body.dob)) {
+      throw new BadRequestException('Age verification failed: workers must be 18 years or older');
+    }
+
+    const frontUrl = (body.frontImageUrl || '').trim();
+    const selfieUrl = (body.selfieImageUrl || '').trim();
+    if (process.env.NODE_ENV === 'production') {
+      if (!frontUrl.startsWith('/api/v1/storage/kyc/') || !selfieUrl.startsWith('/api/v1/storage/kyc/')) {
+        throw new BadRequestException(
+          'Upload ID front and live selfie to the encrypted KYC vault before submitting',
+        );
+      }
     }
 
     const aiScore = await this.aiClient.scoreKycDocument({ docType: body.docType, dob: body.dob });
     const maskedNumber = maskDocNumber(body.docType, body.docNumber);
     const docHash = crypto.createHash('sha256').update(`${body.docType}:${body.docNumber}`).digest('hex');
+
+    const resolvedFrontUrl = frontUrl || 'https://sandbox-storage.partshift.local/kyc/front.jpg';
+    const resolvedSelfieUrl = selfieUrl || 'https://sandbox-storage.partshift.local/kyc/selfie.jpg';
 
     const submission = await this.prisma.kycSubmission.create({
       data: {
@@ -126,14 +175,15 @@ export class WorkersController {
         docType: body.docType,
         maskedNumber,
         docHash,
-        frontImageUrl: body.frontImageUrl || 'https://sandbox-storage.partshift.local/kyc/front.jpg',
+        frontImageUrl: resolvedFrontUrl,
         backImageUrl: body.backImageUrl || null,
-        selfieImageUrl: body.selfieImageUrl || 'https://sandbox-storage.partshift.local/kyc/selfie.jpg',
+        selfieImageUrl: resolvedSelfieUrl,
         ocrPayloadJson: JSON.stringify(aiScore.ocrExtracted || {}),
         livenessScore: aiScore.livenessScore ?? 0.94,
         faceMatchScore: aiScore.faceMatchScore ?? 0.91,
         status: 'PENDING_REVIEW',
       },
+      include: { decisionLogs: { orderBy: { createdAt: 'desc' } } },
     });
 
     await this.prisma.workerProfile.update({
@@ -141,7 +191,11 @@ export class WorkersController {
       data: { kycStatus: 'PENDING_REVIEW', dob: body.dob },
     });
 
-    return submission;
+    return {
+      ...submission,
+      evidenceStatus: VaultService.getEvidenceStatus(submission.frontImageUrl),
+      decisionHistory: submission.decisionLogs,
+    };
   }
 
   @Post('me/payout-method')

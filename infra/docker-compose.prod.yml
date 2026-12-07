@@ -49,9 +49,6 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
-      DATABASE_URL: ${DATABASE_URL:-postgresql://partshift:change_me_in_prod@postgres:5432/partshift}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8000}
     ports:
       - "4000:4000"
     volumes:

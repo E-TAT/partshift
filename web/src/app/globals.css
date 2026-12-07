@@ -11,12 +11,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Restrained glass strictly for sticky headers/navbars, never on scrolling list cards */
 .liquid-glass-subtle {
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 .dark .liquid-glass-subtle {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .liquid-glass-subtle {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: rgba(255, 255, 255, 0.96) !important;
+  }
+
+  .dark .liquid-glass-subtle {
+    background-color: rgba(27, 29, 31, 0.96) !important;
+  }
 }

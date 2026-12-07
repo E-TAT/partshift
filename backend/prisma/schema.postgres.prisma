@@ -41,6 +41,8 @@ model WorkerProfile {
   skillsJson        String   @default("[]")
   languagesJson     String   @default("[\"English\",\"Hindi\"]")
   bio               String   @default("")
+  collegeName       String   @default("")
+  preferredArea     String   @default("")
   availabilityJson  String   @default("{}")
   homeLat           Float?
   homeLng           Float?
@@ -55,6 +57,7 @@ model WorkerProfile {
   bankAccountLast4  String?
   bankIfsc          String?
   payoutVerified    Boolean  @default(false)
+  razorpayAccountId String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -116,6 +119,8 @@ model KycSubmission {
   reviewedBy     String?
   reviewedAt     DateTime?
   createdAt      DateTime @default(now())
+
+  decisionLogs   KycDecisionLog[]
 }
 
 model City {
@@ -178,6 +183,7 @@ model Shift {
   filledHeadcount   Int      @default(0)
   startAt           DateTime
   endAt             DateTime
+  timezone          String   @default("Asia/Kolkata")
   payType           String   @default("HOURLY") // HOURLY | FIXED
   payRate           Float
   instantBook       Boolean  @default(false)
@@ -191,6 +197,7 @@ model Shift {
 
   applications      ShiftApplication[]
   payments          Payment[]
+  reports           ShiftReport[]
 }
 
 model ShiftApplication {
@@ -250,6 +257,7 @@ model Payment {
   splitSettlementRef String?
   invoiceNumber      String
   status             String   @default("PENDING") // PENDING | SETTLED | FAILED
+  failureReason      String?
   paidAt             DateTime?
   createdAt          DateTime @default(now())
 
@@ -376,16 +384,89 @@ model Session {
 }
 
 model OtpCode {
-  id        String   @id @default(uuid())
-  userId    String?
-  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  phone     String
-  code      String
-  role      String?  // WORKER | BUSINESS | ADMIN
-  expiresAt DateTime
-  consumed  Boolean  @default(false)
-  createdAt DateTime @default(now())
+  id          String   @id @default(uuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone       String
+  code        String
+  role        String?  // WORKER | BUSINESS | ADMIN
+  channel     String   @default("SANDBOX_SMS")
+  attempts    Int      @default(0)
+  maxAttempts Int      @default(5)
+  expiresAt   DateTime
+  consumed    Boolean  @default(false)
+  createdAt   DateTime @default(now())
 
   @@index([phone])
   @@index([expiresAt])
+}
+
+model KycDecisionLog {
+  id           String        @id @default(uuid())
+  submissionId String
+  submission   KycSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  reviewerId   String
+  decision     String
+  reasonCode   String?
+  note         String?
+  createdAt    DateTime      @default(now())
+
+  @@index([submissionId])
+}
+
+model ShiftReport {
+  id             String    @id @default(uuid())
+  shiftId        String
+  shift          Shift     @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  reporterUserId String
+  reasonCategory String
+  details        String    @default("")
+  status         String    @default("OPEN") // OPEN | REVIEWED | DISMISSED | ACTIONED
+  resolutionNote String?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([shiftId])
+  @@index([reporterUserId])
+  @@index([status])
+}
+
+model DeletionRequest {
+  id            String    @id @default(uuid())
+  userId        String?
+  phone         String
+  role          String?
+  source        String    // IN_APP | WEB_PLAY_FORM
+  reason        String?
+  status        String    @default("SCHEDULED") // PENDING_REVIEW | SCHEDULED | COMPLETED | BLOCKED_PENDING_SETTLEMENT
+  referenceCode String    @unique
+  requestedAt   DateTime  @default(now())
+  scheduledFor  DateTime
+  completedAt   DateTime?
+
+  @@index([phone])
+  @@index([userId])
+  @@index([status])
+}
+
+model SupportTicket {
+  id            String   @id @default(uuid())
+  userId        String?
+  name          String
+  contact       String
+  topic         String
+  message       String
+  referenceCode String   @unique
+  status        String   @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED
+  createdAt     DateTime @default(now())
+
+  @@index([status])
+}
+
+model SchedulerLease {
+  name        String   @id
+  holderId    String
+  lockedUntil DateTime
+  updatedAt   DateTime @updatedAt
 }

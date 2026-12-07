@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
+import { AdaptersService } from '../../integrations/adapters.service';
 import { SettlementService } from './settlement.service';
 
 @Controller('payments')
@@ -20,6 +21,7 @@ export class PaymentsController {
   constructor(
     private prisma: PrismaService,
     private settlement: SettlementService,
+    private adapters: AdaptersService,
   ) {}
 
   @Post('shifts/:shiftId/checkout-order')
@@ -46,6 +48,10 @@ export class PaymentsController {
     },
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
+    if (body.sandboxAutoSign && (process.env.NODE_ENV === 'production' || this.adapters.isLiveGateway())) {
+      throw new ForbiddenException('Sandbox auto-sign is disabled in production/live gateway mode');
+    }
+
     return this.settlement.settleShiftOrCheckout({
       user,
       shiftId,
@@ -64,26 +70,57 @@ export class PaymentsController {
     @Param('shiftId') shiftId: string,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
+    if (process.env.NODE_ENV === 'production' || this.adapters.isLiveGateway()) {
+      throw new ForbiddenException(
+        'Direct settlement is disabled in production/live gateway mode; complete Razorpay checkout instead',
+      );
+    }
     return this.settlement.settleShiftOrCheckout({ user, shiftId, idempotencyKey });
   }
 
+  @Get('shifts/:shiftId/status')
+  @Roles('BUSINESS', 'ADMIN')
+  async getShiftPaymentStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('shiftId') shiftId: string,
+  ) {
+    return this.settlement.getShiftPaymentStatus(user, shiftId);
+  }
+
+  @Post('transfers/:transferId/retry')
+  @Roles('BUSINESS', 'ADMIN')
+  async retryTransfer(
+    @CurrentUser() user: AuthUser,
+    @Param('transferId') transferId: string,
+  ) {
+    return this.settlement.retryPayoutTransfer(user, transferId);
+  }
+
   @Get('invoices/:paymentId')
-  async getInvoice(@Param('paymentId') paymentId: string) {
+  @Roles('BUSINESS', 'ADMIN')
+  async getInvoice(@CurrentUser() user: AuthUser, @Param('paymentId') paymentId: string) {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
       include: { business: true, shift: { include: { venue: true } }, payoutTransfers: true },
     });
     if (!payment) throw new NotFoundException('Invoice not found');
+    if (user.role === 'BUSINESS' && payment.business.userId !== user.userId) {
+      throw new ForbiddenException('Not authorized to view this invoice');
+    }
     return payment;
   }
 
   @Get('invoices/:paymentId/html')
-  async getInvoiceHtml(@Param('paymentId') paymentId: string) {
+  @Roles('BUSINESS', 'ADMIN')
+  async getInvoiceHtml(@CurrentUser() user: AuthUser, @Param('paymentId') paymentId: string) {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
       include: { business: true, shift: { include: { venue: true } } },
     });
     if (!payment) throw new NotFoundException('Invoice not found');
+    if (user.role === 'BUSINESS' && payment.business.userId !== user.userId) {
+      throw new ForbiddenException('Not authorized to view this invoice');
+    }
 
     const cgst = Math.round((payment.gstOnFeeAmount / 2) * 100) / 100;
     const sgst = Math.round((payment.gstOnFeeAmount - cgst) * 100) / 100;
@@ -122,6 +159,9 @@ export class PaymentsController {
     if (user.role === 'WORKER' && app.worker.userId !== user.userId) {
       throw new ForbiddenException('Not your payout receipt');
     }
+    if (user.role === 'BUSINESS' && app.shift.business.userId !== user.userId) {
+      throw new ForbiddenException('Not your shift payout receipt');
+    }
     const scheduledHours = Math.max(
       1,
       (app.shift.endAt.getTime() - app.shift.startAt.getTime()) / (1000 * 3600),
@@ -147,8 +187,9 @@ export class PaymentsController {
       overtimeMinutes: app.attendance?.overtimeMinutes ?? 0,
       netWageInr: netWage,
       invoiceNumber: app.shift.payments?.[0]?.invoiceNumber || 'PENDING',
-      utr: transfer?.utr || null,
+      utr: transfer?.status === 'PROCESSED' ? transfer.utr : null,
       transferStatus: transfer?.status || 'PENDING',
+      failureReason: transfer?.failureReason || null,
       providerTransferId: transfer?.providerTransferId || null,
       settledAt: transfer?.processedAt || app.shift.payments?.[0]?.paidAt || app.updatedAt,
     };
@@ -190,7 +231,6 @@ export class PaymentsController {
       },
     });
 
-    // Update recipient average rating and reliability score
     const allReviews = await this.prisma.review.findMany({ where: { toUserId } });
     const avg =
       allReviews.reduce((sum, r) => sum + r.rating, 0) / Math.max(1, allReviews.length);

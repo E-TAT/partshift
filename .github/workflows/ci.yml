@@ -1,0 +1,125 @@
+name: PartShift CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend:
+    name: Backend Build, Unit & E2E Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: partshift
+          POSTGRES_PASSWORD: partshift_ci_password
+          POSTGRES_DB: partshift_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U partshift -d partshift_ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Validate PostgreSQL Prisma schema & generate client
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://partshift:partshift_ci_password@localhost:5432/partshift_ci
+        run: |
+          npx prisma validate
+          npx prisma validate --schema=prisma/schema.postgres.prisma
+          npx prisma migrate deploy --schema=prisma/schema.postgres.prisma
+          npx prisma generate
+
+      - name: Build backend
+        working-directory: backend
+        run: npm run build
+
+      - name: Run backend unit tests
+        working-directory: backend
+        run: npm test
+
+      - name: Push SQLite test schema, seed & run E2E suite
+        working-directory: backend
+        env:
+          NODE_ENV: test
+          REDIS_URL: redis://localhost:6379
+        run: |
+          npx prisma db push
+          npm run seed
+          npm run test:e2e
+
+  ai-service:
+    name: AI Service Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        working-directory: ai-service
+        run: pip install -r requirements.txt
+      - name: Run pytest
+        working-directory: ai-service
+        run: python -m pytest
+
+  web:
+    name: Web Typecheck & Next.js Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+      - name: TypeScript check
+        working-directory: web
+        run: npx tsc --noEmit
+      - name: Production build
+        working-directory: web
+        env:
+          NEXT_PUBLIC_API_URL: https://api.partshift.in/api/v1
+          NEXT_PUBLIC_WS_URL: https://api.partshift.in
+          NEXT_PUBLIC_DEMO_MODE: 'false'
+        run: npm run build
+
+  contracts:
+    name: OpenAPI Contract Parity Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify API contracts
+        run: node contracts/verify-contract.mjs

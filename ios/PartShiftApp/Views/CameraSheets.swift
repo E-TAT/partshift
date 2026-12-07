@@ -1,6 +1,36 @@
 import SwiftUI
 import AVFoundation
+import CoreImage.CIFilterBuiltins
 import Vision
+
+struct QRCodeView: View {
+    let payload: String
+    private let context = CIContext()
+    private let filter = CIFilter.qrCodeGenerator()
+
+    var body: some View {
+        if let image = generateQRCode(from: payload) {
+            Image(uiImage: image)
+                .interpolation(.none)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 176, height: 176)
+                .padding(14)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .accessibilityLabel("Manager check-in QR code")
+        }
+    }
+
+    private func generateQRCode(from string: String) -> UIImage? {
+        filter.message = Data(string.utf8)
+        filter.correctionLevel = "M"
+        guard let outputImage = filter.outputImage else { return nil }
+        let scaled = outputImage.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        guard let cgImg = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return UIImage(cgImage: cgImg)
+    }
+}
 
 struct QRScannerSheet: UIViewControllerRepresentable {
     let onDetected: (String) -> Void
@@ -163,5 +193,96 @@ final class SelfieCameraController: UIViewController, AVCaptureVideoDataOutputSa
             DispatchQueue.main.async { self?.onFaceStatus?(hasFace) }
         }
         try? VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:]).perform([req])
+    }
+}
+
+struct IdFrontCameraSheet: View {
+    let docType: String
+    let onCapturedBase64: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var triggerCapture = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                Text("Align the front of your \(docType) card inside the frame")
+                    .font(PartShiftFont.labelLarge)
+                    .foregroundStyle(StitchColors.onSurfaceVariant)
+
+                BackDocumentCameraRepresentable(
+                    triggerCapture: $triggerCapture,
+                    onCaptured: { data in
+                        let b64 = "data:image/jpeg;base64," + data.base64EncodedString()
+                        onCapturedBase64(b64)
+                        dismiss()
+                    }
+                )
+                .frame(height: 320)
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+
+                Button("Capture \(docType) Front") {
+                    triggerCapture = true
+                }
+                .font(PartShiftFont.button)
+                .buttonStyle(.borderedProminent)
+                .frame(minHeight: 44)
+            }
+            .padding()
+            .navigationTitle("ID Front Capture")
+            .toolbar { Button("Cancel") { dismiss() } }
+        }
+    }
+}
+
+struct BackDocumentCameraRepresentable: UIViewControllerRepresentable {
+    @Binding var triggerCapture: Bool
+    let onCaptured: (Data) -> Void
+
+    func makeUIViewController(context: Context) -> BackDocumentCameraController {
+        let vc = BackDocumentCameraController()
+        vc.onCaptured = onCaptured
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: BackDocumentCameraController, context: Context) {
+        if triggerCapture {
+            DispatchQueue.main.async { self.triggerCapture = false }
+            uiViewController.capturePhoto()
+        }
+    }
+}
+
+final class BackDocumentCameraController: UIViewController, AVCapturePhotoCaptureDelegate {
+    var onCaptured: ((Data) -> Void)?
+    private var session: AVCaptureSession?
+    private let photoOutput = AVCapturePhotoOutput()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let captureSession = AVCaptureSession()
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+              let input = try? AVCaptureDeviceInput(device: device),
+              captureSession.canAddInput(input) else { return }
+        captureSession.addInput(input)
+        if captureSession.canAddOutput(photoOutput) { captureSession.addOutput(photoOutput) }
+
+        let preview = AVCaptureVideoPreviewLayer(session: captureSession)
+        preview.frame = view.bounds
+        preview.videoGravity = .resizeAspectFill
+        view.layer.addSublayer(preview)
+        self.session = captureSession
+        DispatchQueue.global(qos: .userInitiated).async { captureSession.startRunning() }
+    }
+
+    func capturePhoto() {
+        photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        guard let rawData = photo.fileDataRepresentation(),
+              let uiImg = UIImage(data: rawData),
+              let jpegData = uiImg.jpegData(compressionQuality: 0.8) else { return }
+        session?.stopRunning()
+        DispatchQueue.main.async { self.onCaptured?(jpegData) }
     }
 }

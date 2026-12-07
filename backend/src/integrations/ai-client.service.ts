@@ -5,6 +5,7 @@ export interface ShiftModerationResult {
   decision: 'ALLOW' | 'FLAG_REVIEW' | 'BLOCK';
   reasons: string[];
   riskScore: number;
+  serviceAvailable?: boolean;
 }
 
 export interface CandidateRankInput {
@@ -19,7 +20,16 @@ export interface CandidateRankInput {
 
 @Injectable()
 export class AiClientService {
-  private readonly aiBaseUrl = process.env.AI_SERVICE_URL || 'http://localhost:8000';
+  private getAiBaseUrl(): string {
+    return process.env.AI_SERVICE_URL || 'http://localhost:8000';
+  }
+
+  shouldQueueOnModerationOutage(): boolean {
+    const mode = (process.env.MODERATION_FALLBACK_MODE || '').trim().toLowerCase();
+    if (mode === 'queue') return true;
+    if (mode === 'local_regex') return false;
+    return process.env.NODE_ENV === 'production';
+  }
 
   async screenShiftPost(payload: {
     title: string;
@@ -30,17 +40,18 @@ export class AiClientService {
     durationHours: number;
   }): Promise<ShiftModerationResult> {
     try {
-      const res = await fetch(`${this.aiBaseUrl}/ai/moderation/shift-screen`, {
+      const res = await fetch(`${this.getAiBaseUrl()}/ai/moderation/shift-screen`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(2000),
       });
       if (res.ok) {
-        return (await res.json()) as ShiftModerationResult;
+        const data = (await res.json()) as ShiftModerationResult;
+        return { ...data, serviceAvailable: true };
       }
     } catch {
-      // Fallback deterministic screening if AI microservice is offline
+      // Fall through to deterministic safety checks / outage queue
     }
 
     const reasons: string[] = [];
@@ -66,17 +77,30 @@ export class AiClientService {
     }
 
     if (reasons.some((r) => r.includes('scam') || r.includes('minimum floor'))) {
-      return { decision: 'BLOCK', reasons, riskScore: 0.92 };
+      return { decision: 'BLOCK', reasons, riskScore: 0.92, serviceAvailable: false };
     }
+
+    if (this.shouldQueueOnModerationOutage()) {
+      return {
+        decision: 'FLAG_REVIEW',
+        reasons: [
+          ...reasons,
+          'Automated moderation temporarily unavailable; queued for review or retry',
+        ],
+        riskScore: 0.5,
+        serviceAvailable: false,
+      };
+    }
+
     if (reasons.length > 0) {
-      return { decision: 'FLAG_REVIEW', reasons, riskScore: 0.65 };
+      return { decision: 'FLAG_REVIEW', reasons, riskScore: 0.65, serviceAvailable: false };
     }
-    return { decision: 'ALLOW', reasons: [], riskScore: 0.05 };
+    return { decision: 'ALLOW', reasons: [], riskScore: 0.05, serviceAvailable: false };
   }
 
   async rankCandidate(input: CandidateRankInput): Promise<{ matchScore: number; noShowRisk: number }> {
     try {
-      const res = await fetch(`${this.aiBaseUrl}/ai/match/score-one`, {
+      const res = await fetch(`${this.getAiBaseUrl()}/ai/match/score-one`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -108,7 +132,7 @@ export class AiClientService {
 
   async scoreKycDocument(payload: { docType: string; dob?: string }) {
     try {
-      const res = await fetch(`${this.aiBaseUrl}/ai/kyc/ocr-liveness`, {
+      const res = await fetch(`${this.getAiBaseUrl()}/ai/kyc/ocr-liveness`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -126,18 +150,36 @@ export class AiClientService {
     };
   }
 
-  async getSurgeForecast(cityName: string) {
+  async getSurgeForecast(cityName: string, historicalShiftCount = 0) {
+    if (historicalShiftCount < 10) {
+      return {
+        city: cityName,
+        horizonDays: 7,
+        evidenceStatus: 'INSUFFICIENT_CITY_DATA' as const,
+        historicalShiftCount,
+        message:
+          'Insufficient city-specific shift history for demand forecast (minimum 10 historical shifts required).',
+        forecasts: [],
+      };
+    }
+
     try {
-      const res = await fetch(`${this.aiBaseUrl}/ai/forecast/surge?city=${encodeURIComponent(cityName)}`, {
-        signal: AbortSignal.timeout(2000),
-      });
+      const res = await fetch(
+        `${this.getAiBaseUrl()}/ai/forecast/surge?city=${encodeURIComponent(cityName)}&historical_shift_count=${historicalShiftCount}`,
+        {
+          signal: AbortSignal.timeout(2000),
+        },
+      );
       if (res.ok) return await res.json();
     } catch {
-      // Deterministic fallback forecast
+      // Deterministic fallback forecast when sufficient city evidence exists
     }
+
     return {
       city: cityName,
       horizonDays: 7,
+      evidenceStatus: 'SUFFICIENT_CITY_DATA' as const,
+      historicalShiftCount,
       forecasts: [
         { day: 'Fri', demandIndex: 1.25, surgeExpected: true, recommendedStandbyBufferPct: 15 },
         { day: 'Sat', demandIndex: 1.62, surgeExpected: true, recommendedStandbyBufferPct: 25 },

@@ -31,6 +31,9 @@ describe('PartShift End-to-End Lifecycle', () => {
     app.setGlobalPrefix('api/v1');
     await app.init();
     prisma = app.get(PrismaService);
+    await prisma.otpCode.deleteMany({
+      where: { phone: { in: ['+919777700001', '+919888800001', '+919000000001'] } },
+    });
   });
 
   afterAll(async () => {

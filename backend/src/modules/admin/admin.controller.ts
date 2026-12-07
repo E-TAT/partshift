@@ -1,9 +1,22 @@
-import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
 import { AiClientService } from '../../integrations/ai-client.service';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { SchedulerService } from '../scheduler/scheduler.service';
+import { VaultService } from '../storage/vault.service';
 
 @Controller('admin')
 @UseGuards(JwtAuthGuard)
@@ -15,50 +28,99 @@ export class AdminController {
     private scheduler: SchedulerService,
   ) {}
 
+  private async getCityHistoricalShiftCount(cityName: string): Promise<number> {
+    const city = await this.prisma.city.findFirst({
+      where: { name: cityName },
+      select: { id: true },
+    });
+    if (!city) return 0;
+    return this.prisma.shift.count({
+      where: { cityId: city.id },
+    });
+  }
+
   @Get('overview')
   @Roles('ADMIN')
   async getOverview(@Query('city') city?: string) {
-    const [kycQueue, disputes, pricingRules, cities, categories, flaggedShifts, ledger, users] =
-      await Promise.all([
-        this.prisma.kycSubmission.findMany({
-          include: { user: { select: { id: true, phone: true, role: true, workerProfile: true, businessProfile: true } } },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-        }),
-        this.prisma.dispute.findMany({
-          include: {
-            application: { include: { worker: true, shift: { include: { business: true } } } },
-            raisedByUser: { select: { phone: true, role: true } },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-        }),
-        this.prisma.commissionRule.findMany({
-          include: { city: true, category: true },
-          orderBy: { createdAt: 'desc' },
-        }),
-        this.prisma.city.findMany({ orderBy: { name: 'asc' } }),
-        this.prisma.category.findMany({ orderBy: { name: 'asc' } }),
-        this.prisma.shift.findMany({
-          where: { status: 'MODERATION_PENDING' },
-          include: { business: true, venue: true },
-        }),
-        this.prisma.ledgerAccount.findMany(),
-        this.prisma.user.findMany({
-          select: {
-            id: true,
-            phone: true,
-            role: true,
-            status: true,
-            workerProfile: { select: { fullName: true, reliabilityScore: true, strikesCount: true, verifiedBadge: true } },
-            businessProfile: { select: { companyName: true, kycStatus: true } },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 40,
-        }),
-      ]);
+    const targetCity = (city || 'Bengaluru').trim() || 'Bengaluru';
 
-    const surgeForecast = await this.aiClient.getSurgeForecast(city || 'Bengaluru');
+    const [
+      kycQueueRaw,
+      disputes,
+      pricingRules,
+      cities,
+      categories,
+      flaggedShifts,
+      shiftReports,
+      ledger,
+      users,
+      historicalShiftCount,
+    ] = await Promise.all([
+      this.prisma.kycSubmission.findMany({
+        include: {
+          user: {
+            select: {
+              id: true,
+              phone: true,
+              role: true,
+              workerProfile: true,
+              businessProfile: true,
+            },
+          },
+          decisionLogs: { orderBy: { createdAt: 'desc' } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.dispute.findMany({
+        include: {
+          application: { include: { worker: true, shift: { include: { business: true } } } },
+          raisedByUser: { select: { phone: true, role: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.commissionRule.findMany({
+        include: { city: true, category: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.city.findMany({ orderBy: { name: 'asc' } }),
+      this.prisma.category.findMany({ orderBy: { name: 'asc' } }),
+      this.prisma.shift.findMany({
+        where: { status: 'MODERATION_PENDING' },
+        include: { business: true, venue: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.shiftReport.findMany({
+        include: { shift: { include: { business: true, venue: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.ledgerAccount.findMany(),
+      this.prisma.user.findMany({
+        select: {
+          id: true,
+          phone: true,
+          role: true,
+          status: true,
+          workerProfile: {
+            select: { fullName: true, reliabilityScore: true, strikesCount: true, verifiedBadge: true },
+          },
+          businessProfile: { select: { companyName: true, kycStatus: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 40,
+      }),
+      this.getCityHistoricalShiftCount(targetCity),
+    ]);
+
+    const kycQueue = kycQueueRaw.map((item) => ({
+      ...item,
+      evidenceStatus: VaultService.getEvidenceStatus(item.frontImageUrl),
+      decisionHistory: item.decisionLogs,
+    }));
+
+    const surgeForecast = await this.aiClient.getSurgeForecast(targetCity, historicalShiftCount);
 
     return {
       kycQueue,
@@ -67,10 +129,79 @@ export class AdminController {
       cities,
       categories,
       flaggedShifts,
+      shiftReports,
       ledgerSummary: ledger,
       users,
       surgeForecast,
     };
+  }
+
+  @Get('surge-forecast')
+  @Roles('ADMIN', 'BUSINESS')
+  async getSurgeForecast(@Query('city') city?: string) {
+    const targetCity = (city || 'Bengaluru').trim() || 'Bengaluru';
+    const historicalShiftCount = await this.getCityHistoricalShiftCount(targetCity);
+    return this.aiClient.getSurgeForecast(targetCity, historicalShiftCount);
+  }
+
+  @Get('reports')
+  @Roles('ADMIN')
+  async listReports() {
+    return this.prisma.shiftReport.findMany({
+      include: { shift: { include: { business: true, venue: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  @Post('reports/:id/resolve')
+  @Roles('ADMIN')
+  async resolveReport(
+    @CurrentUser() admin: AuthUser,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      status?: 'REVIEWED' | 'DISMISSED' | 'ACTIONED';
+      resolutionNote: string;
+      blockShift?: boolean;
+    },
+  ) {
+    const report = await this.prisma.shiftReport.findUnique({ where: { id } });
+    if (!report) throw new NotFoundException('Shift report not found');
+
+    const resolutionNote = (body?.resolutionNote || '').trim();
+    if (!resolutionNote) {
+      throw new BadRequestException('resolutionNote is required');
+    }
+
+    const nextStatus = body?.status || (body?.blockShift ? 'ACTIONED' : 'REVIEWED');
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const rep = await tx.shiftReport.update({
+        where: { id },
+        data: {
+          status: nextStatus,
+          resolutionNote,
+          reviewedBy: admin.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      if (body?.blockShift) {
+        await tx.shift.update({
+          where: { id: report.shiftId },
+          data: {
+            status: 'BLOCKED',
+            moderationStatus: 'BLOCKED',
+            moderationReason: `Blocked following listing report: ${resolutionNote}`,
+          },
+        });
+      }
+
+      return rep;
+    });
+
+    return updated;
   }
 
   @Post('scheduler/run')
@@ -96,46 +227,75 @@ export class AdminController {
   async decideKyc(
     @CurrentUser() admin: AuthUser,
     @Param('id') id: string,
-    @Body() body: { decision: 'VERIFIED' | 'REJECTED'; note?: string },
+    @Body() body: { decision: 'VERIFIED' | 'REJECTED'; reasonCode?: string; note?: string },
   ) {
     const sub = await this.prisma.kycSubmission.findUnique({ where: { id } });
     if (!sub) throw new NotFoundException('KYC submission not found');
 
-    const updated = await this.prisma.kycSubmission.update({
-      where: { id },
-      data: {
-        status: body.decision,
-        reviewerNote: body.note || null,
-        reviewedBy: admin.userId,
-        reviewedAt: new Date(),
-      },
-    });
-
-    if (sub.subjectType === 'WORKER') {
-      await this.prisma.workerProfile.updateMany({
-        where: { userId: sub.userId },
-        data: {
-          kycStatus: body.decision,
-          verifiedBadge: body.decision === 'VERIFIED',
-        },
-      });
-    } else {
-      await this.prisma.businessProfile.updateMany({
-        where: { userId: sub.userId },
-        data: { kycStatus: body.decision },
-      });
+    const cleanNote = (body?.note || '').trim();
+    if (body.decision === 'REJECTED' && !cleanNote) {
+      throw new BadRequestException('A rejection reason note is required when rejecting KYC');
     }
 
-    await this.adapters.notifyUser(
-      sub.userId,
-      'PUSH',
-      `KYC ${body.decision}`,
-      body.decision === 'VERIFIED'
-        ? 'Your identity is verified! You now have the Verified Worker badge.'
-        : `KYC rejected: ${body.note || 'Please re-upload clear documents.'}`,
-    );
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const savedSub = await tx.kycSubmission.update({
+        where: { id },
+        data: {
+          status: body.decision,
+          reviewerNote: cleanNote || null,
+          reviewedBy: admin.userId,
+          reviewedAt: new Date(),
+        },
+      });
 
-    return updated;
+      await tx.kycDecisionLog.create({
+        data: {
+          submissionId: id,
+          reviewerId: admin.userId,
+          decision: body.decision,
+          reasonCode: body.reasonCode?.trim() || null,
+          note: cleanNote || null,
+        },
+      });
+
+      if (sub.subjectType === 'WORKER') {
+        await tx.workerProfile.updateMany({
+          where: { userId: sub.userId },
+          data: {
+            kycStatus: body.decision,
+            verifiedBadge: body.decision === 'VERIFIED',
+          },
+        });
+      } else {
+        await tx.businessProfile.updateMany({
+          where: { userId: sub.userId },
+          data: { kycStatus: body.decision },
+        });
+      }
+
+      return tx.kycSubmission.findUnique({
+        where: { id: savedSub.id },
+        include: { decisionLogs: { orderBy: { createdAt: 'desc' } } },
+      });
+    });
+
+    try {
+      await this.adapters.notifyUser(
+        sub.userId,
+        'PUSH',
+        `KYC ${body.decision}`,
+        body.decision === 'VERIFIED'
+          ? 'Your verification is approved! You now have full platform access.'
+          : `KYC rejected: ${cleanNote || 'Please re-upload clear documents.'}`,
+      );
+    } catch {
+      // Ignore notification errors
+    }
+
+    return {
+      ...updated,
+      decisionHistory: updated?.decisionLogs ?? [],
+    };
   }
 
   @Post('disputes')
@@ -143,6 +303,29 @@ export class AdminController {
     @CurrentUser() user: AuthUser,
     @Body() body: { applicationId: string; category: string; description: string },
   ) {
+    if (!body?.applicationId) {
+      throw new BadRequestException('applicationId is required');
+    }
+
+    const application = await this.prisma.shiftApplication.findUnique({
+      where: { id: body.applicationId },
+      include: {
+        worker: { select: { userId: true } },
+        shift: { include: { business: { select: { userId: true } } } },
+      },
+    });
+    if (!application) {
+      throw new NotFoundException('Application not found');
+    }
+
+    const authorized =
+      user.role === 'ADMIN' ||
+      application.worker.userId === user.userId ||
+      application.shift.business.userId === user.userId;
+    if (!authorized) {
+      throw new ForbiddenException('Not authorized to raise a dispute for this application');
+    }
+
     return this.prisma.dispute.create({
       data: {
         applicationId: body.applicationId,

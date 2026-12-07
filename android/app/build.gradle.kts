@@ -1,8 +1,34 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+fun resolveSigningValue(propKey: String, envKey: String): String? {
+    val prop = keystoreProps.getProperty(propKey)?.trim()
+    if (!prop.isNullOrEmpty()) return prop
+    val env = System.getenv(envKey)?.trim()
+    return if (!env.isNullOrEmpty()) env else null
+}
+
+val releaseApiBaseUrl = (project.findProperty("PARTSHIFT_API_BASE_URL") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "https://api.partshift.in/api/v1/"
+
+val releaseWebBaseUrl = (project.findProperty("PARTSHIFT_WEB_BASE_URL") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "https://partshift.in"
 
 android {
     namespace = "com.partshift.app"
@@ -14,15 +40,40 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 
-        // Emulator points to host machine's unified backend on 10.0.2.2:4000
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:4000/api/v1/\"")
+    signingConfigs {
+        create("release") {
+            val storePath = resolveSigningValue("storeFile", "PARTSHIFT_KEYSTORE_PATH")
+            val storePass = resolveSigningValue("storePassword", "PARTSHIFT_KEYSTORE_PASSWORD")
+            val alias = resolveSigningValue("keyAlias", "PARTSHIFT_KEY_ALIAS")
+            val keyPass = resolveSigningValue("keyPassword", "PARTSHIFT_KEY_PASSWORD")
+            if (storePath != null && storePass != null && alias != null && keyPass != null) {
+                storeFile = rootProject.file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            // Emulator points to host machine's unified backend on 10.0.2.2:4000
+            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:4000/api/v1/\"")
+            buildConfigField("String", "WEB_BASE_URL", "\"http://10.0.2.2:3000\"")
+        }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
+            buildConfigField("String", "WEB_BASE_URL", "\"$releaseWebBaseUrl\"")
+            val releaseConfig = signingConfigs.getByName("release")
+            if (releaseConfig.storeFile?.exists() == true) {
+                signingConfig = releaseConfig
+            }
         }
     }
 
@@ -63,4 +114,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.4.0")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("com.google.mlkit:face-detection:16.1.7")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlin:kotlin-test:2.0.21")
 }

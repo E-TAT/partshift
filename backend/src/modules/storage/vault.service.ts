@@ -5,13 +5,24 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 export type StorageProvider = 'r2' | 's3' | 'local';
+export type EvidenceStatus = 'VAULT_READY' | 'LEGACY_REUPLOAD_REQUIRED' | 'MISSING';
 
 const MAGIC_PREFIX = Buffer.from('PSENC1', 'utf8');
 const IV_LENGTH = 12;
 const AUTH_TAG_LENGTH = 16;
 const HEADER_LENGTH = MAGIC_PREFIX.length + IV_LENGTH + AUTH_TAG_LENGTH;
 const DEV_FALLBACK_KEY = 'partshift-dev-kyc-vault-key-change-in-production';
-const UPLOAD_ROOT = path.resolve(process.cwd(), 'uploads', 'kyc');
+export const UPLOAD_ROOT = path.resolve(process.cwd(), 'uploads', 'kyc');
+
+function isPlaceholderValue(val?: string | null): boolean {
+  if (!val) return true;
+  const trimmed = val.trim();
+  if (!trimmed) return true;
+  return (
+    trimmed === DEV_FALLBACK_KEY ||
+    /replace_with|<[^>]+>|change_me|your-|dev_jwt/i.test(trimmed)
+  );
+}
 
 @Injectable()
 export class VaultService {
@@ -22,12 +33,15 @@ export class VaultService {
   private readonly s3Client: S3Client | null;
 
   constructor() {
+    const isProd = process.env.NODE_ENV === 'production';
     const rawKey = process.env.KYC_ENCRYPTION_KEY?.trim();
-    if (!rawKey && process.env.NODE_ENV === 'production') {
-      this.logger.warn(
-        'KYC_ENCRYPTION_KEY is not set in production; using fallback key (configure KYC_ENCRYPTION_KEY immediately)',
+
+    if (isProd && isPlaceholderValue(rawKey)) {
+      throw new Error(
+        'FATAL: KYC_ENCRYPTION_KEY must be configured with a non-placeholder key in production',
       );
     }
+
     this.encryptionKey = crypto
       .createHash('sha256')
       .update(rawKey || DEV_FALLBACK_KEY, 'utf8')
@@ -35,18 +49,31 @@ export class VaultService {
 
     const requested = (process.env.STORAGE_PROVIDER || '').trim().toLowerCase();
     const bucket = (process.env.S3_BUCKET || '').trim();
-    const accessKeyId = (process.env.S3_ACCESS_KEY_ID || '').trim();
-    const secretAccessKey = (process.env.S3_SECRET_ACCESS_KEY || '').trim();
+    const accessKeyId = (process.env.S3_ACCESS_KEY_ID || process.env.S3_ACCESS_KEY || '').trim();
+    const secretAccessKey = (
+      process.env.S3_SECRET_ACCESS_KEY ||
+      process.env.S3_SECRET_KEY ||
+      ''
+    ).trim();
     const endpoint = (process.env.S3_ENDPOINT || '').trim();
     const region = (process.env.S3_REGION || '').trim();
 
     const wantsRemote = requested === 'r2' || requested === 's3';
     const hasRemoteCreds = Boolean(
       bucket &&
+        !isPlaceholderValue(bucket) &&
         accessKeyId &&
+        !isPlaceholderValue(accessKeyId) &&
         secretAccessKey &&
-        (requested !== 'r2' || endpoint),
+        !isPlaceholderValue(secretAccessKey) &&
+        (requested !== 'r2' || (endpoint && !isPlaceholderValue(endpoint))),
     );
+
+    if (isProd && (!wantsRemote || !hasRemoteCreds)) {
+      throw new Error(
+        'FATAL: Production requires STORAGE_PROVIDER=r2|s3 with valid S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, and S3_ENDPOINT credentials',
+      );
+    }
 
     if (wantsRemote && hasRemoteCreds) {
       this.provider = requested as 'r2' | 's3';
@@ -73,6 +100,29 @@ export class VaultService {
 
   getProvider(): StorageProvider {
     return this.provider;
+  }
+
+  static isLegacyUrl(url?: string | null): boolean {
+    if (!url) return false;
+    const trimmed = url.trim();
+    return (
+      trimmed.includes('sandbox-storage.partshift.local') ||
+      (!trimmed.startsWith('/api/v1/storage/kyc/') && /^https?:\/\//i.test(trimmed))
+    );
+  }
+
+  static getEvidenceStatus(url?: string | null): EvidenceStatus {
+    if (!url || !url.trim()) return 'MISSING';
+    if (VaultService.isLegacyUrl(url)) return 'LEGACY_REUPLOAD_REQUIRED';
+    if (url.trim().startsWith('/api/v1/storage/kyc/')) return 'VAULT_READY';
+    return 'LEGACY_REUPLOAD_REQUIRED';
+  }
+
+  isPsenc1Encrypted(payload: Buffer): boolean {
+    return (
+      payload.length >= HEADER_LENGTH &&
+      payload.subarray(0, MAGIC_PREFIX.length).equals(MAGIC_PREFIX)
+    );
   }
 
   encryptBuffer(plain: Buffer): Buffer {

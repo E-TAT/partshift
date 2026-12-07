@@ -1,26 +1,1078 @@
 openapi: 3.1.0
 info:
   title: PartShift Unified API
-  version: 1.0.0
+  version: 1.1.0
   description: >
     Shared REST contract consumed by the PartShift iOS Native App, Android Native App,
-    Business Web Dashboard, and Admin Operations Console.
+    Next.js Web Portal (Worker, Business, Public), and Operations Admin Console.
 servers:
   - url: http://localhost:4000/api/v1
     description: Local development server
+  - url: https://api.partshift.in/api/v1
+    description: Production HTTPS API server
 tags:
+  - name: Health
   - name: Auth
+  - name: Public
   - name: Workers
+  - name: Users
+  - name: Notifications
   - name: Businesses
   - name: Shifts
   - name: Attendance
   - name: Payments
+  - name: Webhooks
   - name: Admin
+  - name: Storage
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access JWT passed via Authorization Bearer header (mobile & API clients)
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: ps_access
+      description: HttpOnly access cookie issued by /auth/otp/verify and /auth/refresh (web clients)
+
+  parameters:
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+      description: Client-generated idempotency key for safe payment retries (24h TTL)
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [statusCode, message]
+      properties:
+        statusCode:
+          type: integer
+          example: 400
+        code:
+          type: string
+          nullable: true
+          example: BAD_REQUEST
+        message:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        error:
+          type: string
+
+    OtpAttemptError:
+      type: object
+      required: [statusCode, message]
+      properties:
+        statusCode:
+          type: integer
+          example: 400
+        code:
+          type: string
+          nullable: true
+          example: OTP_ATTEMPTS_EXCEEDED
+        message:
+          type: string
+        remainingAttempts:
+          type: integer
+          example: 4
+
+    OtpCooldownError:
+      type: object
+      required: [statusCode, code, message, retryAfterSeconds]
+      properties:
+        statusCode:
+          type: integer
+          example: 429
+        code:
+          type: string
+          example: OTP_RESEND_COOLDOWN
+        message:
+          type: string
+        retryAfterSeconds:
+          type: integer
+          example: 28
+
+    OtpProviderUnavailableError:
+      type: object
+      required: [statusCode, code, message]
+      properties:
+        statusCode:
+          type: integer
+          example: 503
+        code:
+          type: string
+          example: OTP_PROVIDER_UNAVAILABLE
+        message:
+          type: string
+
+    BusinessKycRequiredError:
+      type: object
+      required: [statusCode, code, kycStatus, message]
+      properties:
+        statusCode:
+          type: integer
+          example: 403
+        code:
+          type: string
+          example: BUSINESS_KYC_REQUIRED
+        kycStatus:
+          type: string
+          enum: [UNVERIFIED, PENDING_REVIEW, REJECTED, VERIFIED]
+        message:
+          type: string
+
+    AccountDeletionBlocker:
+      type: object
+      required: [type, id, detail]
+      properties:
+        type:
+          type: string
+          enum:
+            - WORKER_ACTIVE_SHIFT
+            - WORKER_PENDING_PAYOUT
+            - BUSINESS_ACTIVE_SHIFT
+            - BUSINESS_PENDING_SETTLEMENT
+        id:
+          type: string
+        detail:
+          type: string
+
+    AccountDeletionBlockedError:
+      type: object
+      required: [statusCode, code, status, message, blockers]
+      properties:
+        statusCode:
+          type: integer
+          example: 409
+        code:
+          type: string
+          example: BLOCKED_PENDING_SETTLEMENT
+        status:
+          type: string
+          example: BLOCKED_PENDING_SETTLEMENT
+        message:
+          type: string
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountDeletionBlocker"
+
+    LegacyEvidenceError:
+      type: object
+      required: [statusCode, code, evidenceStatus, message]
+      properties:
+        statusCode:
+          type: integer
+          example: 410
+        code:
+          type: string
+          example: LEGACY_REUPLOAD_REQUIRED
+        evidenceStatus:
+          type: string
+          example: LEGACY_REUPLOAD_REQUIRED
+        message:
+          type: string
+
+    OtpSendRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          example: "+919876543210"
+        role:
+          type: string
+          enum: [WORKER, BUSINESS, ADMIN]
+
+    OtpSendResponse:
+      type: object
+      required: [ok, phone, maskedDestination, channel, expiresInSeconds, resendAfterSeconds]
+      properties:
+        ok:
+          type: boolean
+        phone:
+          type: string
+        maskedDestination:
+          type: string
+          example: "+91 ••••• •3210"
+        channel:
+          type: string
+          example: SANDBOX_SMS
+        expiresInSeconds:
+          type: integer
+          example: 600
+        resendAfterSeconds:
+          type: integer
+          example: 30
+        devOtp:
+          type: string
+          description: Returned only in non-production sandbox mode
+
+    OtpVerifyRequest:
+      type: object
+      required: [phone, otp]
+      properties:
+        phone:
+          type: string
+        otp:
+          type: string
+        role:
+          type: string
+          enum: [WORKER, BUSINESS, ADMIN]
+        fullName:
+          type: string
+        companyName:
+          type: string
+
+    AuthTokensResponse:
+      type: object
+      required: [accessToken, refreshToken, sessionId]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        sessionId:
+          type: string
+
+    AuthVerifyResponse:
+      allOf:
+        - $ref: "#/components/schemas/AuthTokensResponse"
+        - type: object
+          required: [user]
+          properties:
+            user:
+              $ref: "#/components/schemas/UserSummary"
+
+    UserSummary:
+      type: object
+      required: [id, phone, role, status]
+      properties:
+        id:
+          type: string
+        phone:
+          type: string
+        role:
+          type: string
+          enum: [WORKER, BUSINESS, ADMIN]
+        status:
+          type: string
+          enum: [ACTIVE, SUSPENDED, BANNED]
+        workerProfile:
+          type: object
+          nullable: true
+          additionalProperties: true
+        businessProfile:
+          type: object
+          nullable: true
+          additionalProperties: true
+        currentSessionId:
+          type: string
+          nullable: true
+
+    SessionSummary:
+      type: object
+      required: [id, createdAt, updatedAt, expiresAt, isCurrent]
+      properties:
+        id:
+          type: string
+        userAgent:
+          type: string
+          nullable: true
+        ipAddress:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        isCurrent:
+          type: boolean
+
+    AccountDeletionResponse:
+      type: object
+      required: [ok, idempotentReplay, referenceCode, status, scheduledFor, message]
+      properties:
+        ok:
+          type: boolean
+        idempotentReplay:
+          type: boolean
+        referenceCode:
+          type: string
+          example: PS-DEL-A1B2C3D4
+        status:
+          type: string
+          enum: [PENDING_REVIEW, SCHEDULED, COMPLETED, BLOCKED_PENDING_SETTLEMENT]
+        scheduledFor:
+          type: string
+          format: date-time
+        message:
+          type: string
+
+    PushTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+        platform:
+          type: string
+          enum: [ANDROID_FCM, IOS_APNS, WEB_PUSH]
+          default: ANDROID_FCM
+
+    PushTokenResponse:
+      type: object
+      required: [ok, userId, pushToken, pushPlatform]
+      properties:
+        ok:
+          type: boolean
+        userId:
+          type: string
+        pushToken:
+          type: string
+        pushPlatform:
+          type: string
+          enum: [ANDROID_FCM, IOS_APNS, WEB_PUSH]
+
+    NotificationItem:
+      type: object
+      required: [id, userId, channel, title, body, createdAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        channel:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        metaJson:
+          type: string
+          nullable: true
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    NotificationsListResponse:
+      type: object
+      required: [notifications, unreadCount]
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationItem"
+        unreadCount:
+          type: integer
+
+    KycDecisionLog:
+      type: object
+      required: [id, submissionId, reviewerId, decision, createdAt]
+      properties:
+        id:
+          type: string
+        submissionId:
+          type: string
+        reviewerId:
+          type: string
+        decision:
+          type: string
+          enum: [VERIFIED, REJECTED]
+        reasonCode:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    KycSubmission:
+      type: object
+      required: [id, userId, subjectType, docType, maskedNumber, status, createdAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        subjectType:
+          type: string
+          enum: [WORKER, BUSINESS]
+        docType:
+          type: string
+        maskedNumber:
+          type: string
+        frontImageUrl:
+          type: string
+        backImageUrl:
+          type: string
+          nullable: true
+        selfieImageUrl:
+          type: string
+          nullable: true
+        livenessScore:
+          type: number
+        faceMatchScore:
+          type: number
+        status:
+          type: string
+          enum: [PENDING_REVIEW, VERIFIED, REJECTED]
+        reviewerNote:
+          type: string
+          nullable: true
+        evidenceStatus:
+          type: string
+          nullable: true
+        decisionHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/KycDecisionLog"
+        createdAt:
+          type: string
+          format: date-time
+
+    Venue:
+      type: object
+      required: [id, businessId, name, address, lat, lng, geofenceRadiusM]
+      properties:
+        id:
+          type: string
+        businessId:
+          type: string
+        cityId:
+          type: string
+          nullable: true
+        name:
+          type: string
+        address:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        geofenceRadiusM:
+          type: integer
+          example: 100
+
+    Shift:
+      type: object
+      required:
+        - id
+        - businessId
+        - venueId
+        - title
+        - roleName
+        - description
+        - requiredHeadcount
+        - filledHeadcount
+        - startAt
+        - endAt
+        - timezone
+        - payType
+        - payRate
+        - instantBook
+        - status
+        - moderationStatus
+      properties:
+        id:
+          type: string
+        businessId:
+          type: string
+        venueId:
+          type: string
+        cityId:
+          type: string
+          nullable: true
+        categoryId:
+          type: string
+          nullable: true
+        title:
+          type: string
+        roleName:
+          type: string
+        description:
+          type: string
+        dressCode:
+          type: string
+        requiredHeadcount:
+          type: integer
+        filledHeadcount:
+          type: integer
+        remainingSpots:
+          type: integer
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          example: Asia/Kolkata
+        payType:
+          type: string
+          enum: [HOURLY, FIXED]
+        payRate:
+          type: number
+        instantBook:
+          type: boolean
+        isSurge:
+          type: boolean
+        status:
+          type: string
+          enum: [OPEN, FILLED, IN_PROGRESS, COMPLETED_PENDING_APPROVAL, SETTLED, CANCELLED, MODERATION_PENDING, BLOCKED]
+        moderationStatus:
+          type: string
+          enum: [APPROVED, FLAGGED, BLOCKED, UNAVAILABLE_RETRY]
+        moderationReason:
+          type: string
+          nullable: true
+        venue:
+          $ref: "#/components/schemas/Venue"
+        myApplication:
+          type: object
+          nullable: true
+          additionalProperties: true
+
+    ShiftModerationResult:
+      type: object
+      required: [decision, reasons, riskScore]
+      properties:
+        decision:
+          type: string
+          enum: [ALLOW, FLAG_REVIEW, BLOCK]
+        reasons:
+          type: array
+          items:
+            type: string
+        riskScore:
+          type: number
+        serviceAvailable:
+          type: boolean
+
+    PayoutTransfer:
+      type: object
+      required: [id, paymentId, workerId, applicationId, amountInr, provider, status]
+      properties:
+        id:
+          type: string
+        paymentId:
+          type: string
+        workerId:
+          type: string
+        applicationId:
+          type: string
+        amountInr:
+          type: number
+        upiVpa:
+          type: string
+          nullable: true
+        provider:
+          type: string
+        providerTransferId:
+          type: string
+          nullable: true
+        utr:
+          type: string
+          nullable: true
+          description: Populated only when transfer status is PROCESSED
+        status:
+          type: string
+          enum: [PENDING, RETRYING, PROCESSED, FAILED, REVERSED]
+        failureReason:
+          type: string
+          nullable: true
+        processedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    PaymentRecord:
+      type: object
+      required:
+        - id
+        - shiftId
+        - businessId
+        - grossWageAmount
+        - platformFeeAmount
+        - gstOnFeeAmount
+        - totalPaidAmount
+        - provider
+        - gatewayOrderId
+        - invoiceNumber
+        - status
+      properties:
+        id:
+          type: string
+        shiftId:
+          type: string
+        businessId:
+          type: string
+        grossWageAmount:
+          type: number
+        platformFeeAmount:
+          type: number
+        gstOnFeeAmount:
+          type: number
+        totalPaidAmount:
+          type: number
+        provider:
+          type: string
+        gatewayOrderId:
+          type: string
+        gatewayPaymentId:
+          type: string
+          nullable: true
+        splitSettlementRef:
+          type: string
+          nullable: true
+        invoiceNumber:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, PROCESSING, SETTLED, FAILED]
+        failureReason:
+          type: string
+          nullable: true
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        payoutTransfers:
+          type: array
+          items:
+            $ref: "#/components/schemas/PayoutTransfer"
+
+    SurgeForecastResponse:
+      type: object
+      required: [city, horizonDays, evidenceStatus, historicalShiftCount, forecasts]
+      properties:
+        city:
+          type: string
+        horizonDays:
+          type: integer
+          example: 7
+        evidenceStatus:
+          type: string
+          enum: [INSUFFICIENT_CITY_DATA, SUFFICIENT_CITY_DATA]
+        historicalShiftCount:
+          type: integer
+        message:
+          type: string
+          nullable: true
+        forecasts:
+          type: array
+          items:
+            type: object
+            properties:
+              day:
+                type: string
+              demandIndex:
+                type: number
+              surgeExpected:
+                type: boolean
+              recommendedStandbyBufferPct:
+                type: number
+
+  responses:
+    BadRequest:
+      description: Validation or business-rule error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Missing, expired, or revoked authentication credentials
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Insufficient role permissions, KYC gate, or ownership restriction
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Requested resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: State or concurrency conflict (capacity filled, duplicate report, idempotency mismatch, pending settlement)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequests:
+      description: Rate limit, resend cooldown, or OTP attempt limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ServiceUnavailable:
+      description: External delivery provider unavailable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/OtpProviderUnavailableError"
+
 paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Backend service is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: partshift-backend }
+                  timestamp: { type: string, format: date-time }
+
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe reporting database, Redis/scheduler mode, storage, and OTP provider status
+      responses:
+        "200":
+          description: Service readiness diagnostics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  service: { type: string }
+                  db: { type: string, enum: [connected, error] }
+                  aiServiceUrl: { type: string }
+                  redisMode: { type: string }
+                  storageProvider: { type: string }
+                  otpProvider: { type: string }
+                  timestamp: { type: string, format: date-time }
+
   /auth/otp/send:
     post:
       tags: [Auth]
-      summary: Send login/registration OTP to phone number
+      summary: Send login/registration OTP via WhatsApp Cloud, MSG91, or sandbox
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpSendRequest"
+      responses:
+        "200":
+          description: OTP dispatched
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpSendResponse"
+        "201":
+          description: OTP dispatched (NestJS default POST status)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpSendResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429":
+          description: Resend cooldown active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpCooldownError"
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      summary: Verify single-use OTP, create session, set HttpOnly cookies, and return JWT tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpVerifyRequest"
+      responses:
+        "200":
+          description: Authenticated session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthVerifyResponse"
+        "201":
+          description: Authenticated session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthVerifyResponse"
+        "400":
+          description: Invalid or expired OTP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpAttemptError"
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429":
+          description: Maximum OTP attempts exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpAttemptError"
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token via body or ps_refresh HttpOnly cookie
+      security:
+        - {}
+        - CookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        "200":
+          description: New access and refresh tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokensResponse"
+        "201":
+          description: New access and refresh tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokensResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke current session and clear auth cookies
+      security:
+        - {}
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+        "201":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      summary: List active non-expired sessions for the authenticated user
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Active sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SessionSummary"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/sessions/{id}:
+    delete:
+      tags: [Auth]
+      summary: Revoke a specific session belonging to the authenticated user
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  revokedSessionId: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current authenticated user profile and active session ID
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Authenticated user details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSummary"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /auth/account-deletion:
+    post:
+      tags: [Auth]
+      summary: Schedule authenticated in-app account deletion (blocks if active shifts or pending payouts exist)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Account deletion scheduled (or idempotent replay)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletionResponse"
+        "201":
+          description: Account deletion scheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletionResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: Deletion blocked by active shifts or unsettled payouts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletionBlockedError"
+
+  /public/marketplace-summary:
+    get:
+      tags: [Public]
+      summary: Get unauthenticated public marketplace summary (active cities and up to 3 verified open shifts)
+      responses:
+        "200":
+          description: Public marketplace summary without PII
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  activeCitiesCount: { type: integer }
+                  activeCities:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        state: { type: string }
+                  openShiftsCount: { type: integer }
+                  openPositionsCount: { type: integer }
+                  featuredShifts:
+                    type: array
+                    items:
+                      type: object
+                  generatedAt: { type: string, format: date-time }
+
+  /public/support:
+    post:
+      tags: [Public]
+      summary: Submit public or logged-in Operations support ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, contact, message]
+              properties:
+                name: { type: string }
+                contact: { type: string }
+                topic: { type: string }
+                message: { type: string }
+                userId: { type: string }
+      responses:
+        "201":
+          description: Support ticket created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  referenceCode: { type: string, example: PS-SUP-1234ABCD }
+                  status: { type: string, example: OPEN }
+                  ticket: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /public/account-deletion/otp:
+    post:
+      tags: [Public]
+      summary: Send OTP for Google Play / web public account deletion verification
       requestBody:
         required: true
         content:
@@ -29,15 +1081,33 @@ paths:
               type: object
               required: [phone]
               properties:
-                phone: { type: string, example: "+919876543210" }
-                role: { type: string, enum: [WORKER, BUSINESS, ADMIN] }
+                phone: { type: string, example: "+919777700001" }
       responses:
         "200":
-          description: OTP dispatched (returns devOtp in sandbox mode)
-  /auth/otp/verify:
+          description: Verification OTP sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpSendResponse"
+        "201":
+          description: Verification OTP sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpSendResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429":
+          description: Resend cooldown active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpCooldownError"
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /public/account-deletion/submit:
     post:
-      tags: [Auth]
-      summary: Verify OTP and issue JWT access + refresh tokens
+      tags: [Public]
+      summary: Verify OTP and submit public web account deletion request
       requestBody:
         required: true
         content:
@@ -48,78 +1118,454 @@ paths:
               properties:
                 phone: { type: string }
                 otp: { type: string }
-                role: { type: string, enum: [WORKER, BUSINESS, ADMIN] }
+                reason: { type: string }
       responses:
         "200":
-          description: Authenticated session with user profile & tokens
-  /auth/refresh:
-    post:
-      tags: [Auth]
-      summary: Rotate refresh token
-      responses:
-        "200":
-          description: New access and refresh tokens
+          description: Account deletion scheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletionResponse"
+        "201":
+          description: Account deletion scheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletionResponse"
+        "400":
+          description: Invalid or expired OTP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpAttemptError"
+        "409":
+          description: Deletion blocked by active shifts or unsettled payouts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletionBlockedError"
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
   /workers/me:
     get:
       tags: [Workers]
-      summary: Get current worker profile, reliability score, and verified status
+      summary: Get current worker profile, applications, KYC submission, and decision history
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
       responses:
-        "200": { description: Worker profile }
+        "200":
+          description: Worker profile payload
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     patch:
       tags: [Workers]
-      summary: Update worker skills, status tag, languages, bio, and weekly availability
+      summary: Update worker skills, collegeName, preferredArea, availability, bio, and coordinates
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName: { type: string }
+                dob: { type: string, format: date }
+                workStatus: { type: string, enum: [STUDENT, JOB_SEEKER, GIG_FREELANCER] }
+                skills: { type: array, items: { type: string } }
+                languages: { type: array, items: { type: string } }
+                bio: { type: string }
+                collegeName: { type: string }
+                preferredArea: { type: string }
+                availability:
+                  type: object
+                  additionalProperties:
+                    type: array
+                    items: { type: string }
+                homeLat: { type: number }
+                homeLng: { type: number }
       responses:
         "200": { description: Updated worker profile }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /workers/me/kyc:
     post:
       tags: [Workers]
-      summary: Submit Aadhaar/PAN e-KYC document metadata + live selfie liveness payload
+      summary: Submit 18+ Aadhaar/PAN e-KYC document metadata and live selfie vault references
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [docType, docNumber, dob]
+              properties:
+                docType: { type: string, enum: [AADHAAR, PAN] }
+                docNumber: { type: string }
+                dob: { type: string, format: date }
+                frontImageUrl: { type: string }
+                backImageUrl: { type: string }
+                selfieImageUrl: { type: string }
+                autoApproveIfHighConfidence: { type: boolean }
       responses:
-        "201": { description: KYC submission queued for OCR and verification }
+        "201":
+          description: KYC submission queued for review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KycSubmission"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /workers/me/wallet:
     get:
       tags: [Workers]
-      summary: Get worker wallet balance, payout history, and UPI/bank account status
+      summary: Get worker wallet ledger balance, payout transfers (with confirmed UTRs), and completed shifts
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
       responses:
-        "200": { description: Wallet summary and ledger transactions }
+        "200":
+          description: Wallet summary, ledger entries, and payout transfers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  balance: { type: number }
+                  upiVpa: { type: string, nullable: true }
+                  bankAccountLast4: { type: string, nullable: true }
+                  bankIfsc: { type: string, nullable: true }
+                  payoutVerified: { type: boolean }
+                  transactions: { type: array, items: { type: object, additionalProperties: true } }
+                  payoutTransfers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PayoutTransfer"
+                  completedShiftPayouts: { type: array, items: { type: object, additionalProperties: true } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /workers/me/payout-method:
     post:
       tags: [Workers]
       summary: Link and verify UPI VPA or Bank Account
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                upiVpa: { type: string, example: "ananya@okaxis" }
+                bankAccountLast4: { type: string }
+                bankIfsc: { type: string }
       responses:
         "200": { description: Payout destination updated }
+        "201": { description: Payout destination updated }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /workers/me/push-token:
+    post:
+      tags: [Workers]
+      summary: Register or renew push notification token (FCM, APNs, or Web Push)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushTokenRequest"
+      responses:
+        "200":
+          description: Push token registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushTokenResponse"
+        "201":
+          description: Push token registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushTokenResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /users/me/push-token:
+    post:
+      tags: [Users]
+      summary: Register or renew push notification token for any authenticated role
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushTokenRequest"
+      responses:
+        "200":
+          description: Push token registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushTokenResponse"
+        "201":
+          description: Push token registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushTokenResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List recent notifications and unread count for the authenticated user
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Notification list and unread count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationsListResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Notification marked read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationItem"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /businesses/me:
     get:
       tags: [Businesses]
-      summary: Get business profile, GST status, venues, and Pro tier analytics
+      summary: Get business profile, GST status, venues, payments, and KYC decision history
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
       responses:
         "200": { description: Business profile }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     patch:
       tags: [Businesses]
-      summary: Update business GSTIN, company details, and billing info
+      summary: Update business company details, GSTIN, businessType, or Pro tier (never auto-verifies KYC)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                companyName: { type: string }
+                gstin: { type: string }
+                businessType: { type: string }
+                proTier: { type: boolean }
       responses:
         "200": { description: Updated business profile }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /businesses/me/kyc:
+    post:
+      tags: [Businesses]
+      summary: Submit Business GSTIN and GST registration certificate for Operations KYC review
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gstin]
+              properties:
+                gstin: { type: string, example: "29ABCDE1234F1Z5" }
+                certImageUrl: { type: string }
+      responses:
+        "201":
+          description: Business KYC submission created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KycSubmission"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /businesses/me/venues:
     get:
       tags: [Businesses]
-      summary: List all business venues
+      summary: List all venues owned by the current business
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
       responses:
-        "200": { description: List of venues }
+        "200":
+          description: List of business venues
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Venue"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [Businesses]
       summary: Create a venue with GPS coordinates and geofence radius
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, address, lat, lng]
+              properties:
+                name: { type: string }
+                address: { type: string }
+                cityId: { type: string }
+                lat: { type: number }
+                lng: { type: number }
+                geofenceRadiusM: { type: integer, default: 100 }
       responses:
-        "201": { description: Created venue }
+        "201":
+          description: Created venue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Venue"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /businesses/me/analytics:
     get:
       tags: [Businesses]
-      summary: Get Pro Tier hiring & spend analytics
+      summary: Get Pro Tier hiring, fill-rate, spend, and retention analytics
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
       responses:
-        "200": { description: Fill rate, time-to-hire, spend, retention metrics }
+        "200": { description: Business hiring analytics }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shifts/catalog:
+    get:
+      tags: [Shifts]
+      summary: Public catalog of active cities and job categories
+      responses:
+        "200":
+          description: Active cities and categories
+
+  /shifts/geocode:
+    get:
+      tags: [Shifts]
+      summary: Search Indian landmarks, cities, and addresses for venue pin confirmation
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Matching address/landmark coordinates
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /shifts/templates:
+    get:
+      tags: [Shifts]
+      summary: List saved shift templates for the current business
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Saved shift templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Shift"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /shifts/feed:
     get:
       tags: [Shifts]
-      summary: Discover nearby shifts with PostGIS radius filter and AI candidate ranking
+      summary: Discover nearby approved shifts using PostGIS or Haversine radius parity + AI ranking
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - name: lat
           in: query
@@ -127,142 +1573,1174 @@ paths:
         - name: lng
           in: query
           schema: { type: number }
+        - name: cityId
+          in: query
+          schema: { type: string }
         - name: radiusKm
           in: query
-          schema: { type: number, default: 25 }
+          schema: { type: number, default: 30 }
         - name: category
           in: query
           schema: { type: string }
         - name: minPay
           in: query
-          schema: { type: number }
+          schema: { type: number, default: 0 }
+        - name: maxHours
+          in: query
+          schema: { type: number, default: 24 }
         - name: instantBook
           in: query
           schema: { type: boolean }
       responses:
-        "200": { description: Ranked shift feed }
+        "200":
+          description: Ranked shift feed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Shift"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /shifts:
     get:
       tags: [Shifts]
-      summary: List shifts for current business
+      summary: List shifts for current business (or all shifts for ADMIN)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
       responses:
-        "200": { description: Business shifts }
+        "200":
+          description: Business shifts with roster and payment transfers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Shift"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [Shifts]
-      summary: Create shift (screened by AI Fake Job & Spam Detector)
+      summary: Create shift (requires VERIFIED business KYC, future/overnight schedule validation, AI moderation)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [venueId, title, roleName, description, requiredHeadcount, startAt, endAt, payRate]
+              properties:
+                venueId: { type: string }
+                categoryId: { type: string }
+                title: { type: string }
+                roleName: { type: string }
+                description: { type: string }
+                dressCode: { type: string }
+                requiredHeadcount: { type: integer, minimum: 1 }
+                startAt: { type: string, format: date-time }
+                endAt: { type: string, format: date-time }
+                timezone: { type: string, default: Asia/Kolkata }
+                payType: { type: string, enum: [HOURLY, FIXED], default: HOURLY }
+                payRate: { type: number }
+                instantBook: { type: boolean }
+                isSurge: { type: boolean }
+                templateName: { type: string }
       responses:
-        "201": { description: Created shift }
-  /shifts/{id}:
-    get:
+        "201":
+          description: Shift created with moderation outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shift:
+                    $ref: "#/components/schemas/Shift"
+                  moderation:
+                    $ref: "#/components/schemas/ShiftModerationResult"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Unverified employer KYC publication gate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessKycRequiredError"
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shifts/{id}/retry-moderation:
+    post:
       tags: [Shifts]
-      summary: Shift details including venue coordinates, roster, and current user application
+      summary: Retry AI moderation for a shift queued with moderationStatus UNAVAILABLE_RETRY
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
       responses:
-        "200": { description: Shift details }
+        "200":
+          description: Moderation retried
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shift:
+                    $ref: "#/components/schemas/Shift"
+                  moderation:
+                    $ref: "#/components/schemas/ShiftModerationResult"
+        "201":
+          description: Moderation retried
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /shifts/{id}/clone:
     post:
       tags: [Shifts]
-      summary: One-click clone shift for recurring weekend surges
+      summary: Clone shift forward by offsetDays (requires VERIFIED business KYC)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                offsetDays: { type: integer, default: 7 }
       responses:
-        "201": { description: Cloned shift }
+        "201":
+          description: Cloned shift
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shift"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Unverified employer KYC publication gate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessKycRequiredError"
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shifts/{id}:
+    get:
+      tags: [Shifts]
+      summary: Get shift details (workers see only myApplication; owning business/admin see full roster)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Role-scoped shift details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shift"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /shifts/{id}/apply:
     post:
       tags: [Shifts]
-      summary: One-tap worker apply (or atomic instant-book)
+      summary: Apply to shift (idempotent on duplicate apply; atomic instant-book slot claim)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
       responses:
-        "201": { description: Application created }
+        "201": { description: Application created or existing application returned with alreadyApplied=true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /shifts/{id}/applications/{appId}/decision:
     post:
       tags: [Shifts]
-      summary: Business shortlists, accepts, moves to standby, or rejects applicant
+      summary: Atomically shortlist, confirm, move to standby, or reject an applicant and sync shift capacity
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: appId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [SHORTLISTED, CONFIRMED, STANDBY, REJECTED]
       responses:
-        "200": { description: Application status updated }
+        "200": { description: Application status and shift capacity updated atomically }
+        "201": { description: Application status and shift capacity updated atomically }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /shifts/{id}/withdraw:
+    post:
+      tags: [Shifts]
+      summary: Worker withdraws application before check-in (releases confirmed slot once if applicable)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Application withdrawn }
+        "201": { description: Application withdrawn }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shifts/{id}/report:
+    post:
+      tags: [Shifts]
+      summary: Submit a Trust & Safety listing report (prevents duplicate OPEN report by same user)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reasonCategory]
+              properties:
+                reasonCategory: { type: string }
+                details: { type: string }
+      responses:
+        "201": { description: Listing report submitted }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /shifts/{id}/confirm-lockin:
     post:
       tags: [Shifts]
-      summary: Worker confirms attendance lock-in
+      summary: Worker confirms attendance lock-in or marks EN_ROUTE
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enRoute: { type: boolean }
       responses:
-        "200": { description: Attendance locked in }
+        "200": { description: Lock-in confirmed }
+        "201": { description: Lock-in confirmed }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /shifts/{id}/request-backup:
     post:
       tags: [Shifts]
       summary: Alert standby and nearby verified workers for last-minute replacement
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
       responses:
-        "200": { description: Backup broadcast dispatched }
-  /shifts/{id}/attendance-token:
+        "200":
+          description: Backup broadcast dispatched
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  alertedWorkersCount: { type: integer }
+        "201":
+          description: Backup broadcast dispatched
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /attendance/shifts/{shiftId}/token:
     get:
       tags: [Attendance]
-      summary: Manager fetches dynamic 60s HMAC QR payload + 4-digit OTP
+      summary: Manager fetches dynamic 60s HMAC QR payload and 4-digit OTP for on-site kiosk
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string }
       responses:
-        "200": { description: Dynamic QR token and 4-digit OTP }
+        "200":
+          description: Dynamic QR token and 4-digit OTP
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shiftId: { type: string }
+                  venueName: { type: string }
+                  geofenceRadiusM: { type: integer }
+                  otp: { type: string }
+                  qrPayload: { type: string }
+                  expiresInSeconds: { type: integer, example: 60 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /attendance/check-in:
     post:
       tags: [Attendance]
-      summary: Worker checks in with GPS coordinates (<=100m geofence) + dynamic QR/OTP
+      summary: Worker checks in with live GPS coordinates (<=100m geofence) and dynamic QR/OTP
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shiftId, lat, lng, method, proof]
+              properties:
+                shiftId: { type: string }
+                lat: { type: number }
+                lng: { type: number }
+                isMockLocation: { type: boolean }
+                method: { type: string, enum: [QR, OTP] }
+                proof: { type: string }
       responses:
         "200": { description: Checked in }
+        "201": { description: Checked in }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /attendance/check-out:
     post:
       tags: [Attendance]
-      summary: Worker checks out with GPS coordinates + dynamic QR/OTP
+      summary: Worker checks out with GPS coordinates and dynamic QR/OTP
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shiftId, lat, lng, method, proof]
+              properties:
+                shiftId: { type: string }
+                lat: { type: number }
+                lng: { type: number }
+                isMockLocation: { type: boolean }
+                method: { type: string, enum: [QR, OTP] }
+                proof: { type: string }
       responses:
         "200": { description: Checked out }
-  /attendance/{appId}/approve:
+        "201": { description: Checked out }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /attendance/{applicationId}/approve:
     post:
       tags: [Attendance]
       summary: Manager approves logged hours and optional overtime
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approvedMinutes: { type: integer }
+                overtimeMinutes: { type: integer }
+                overtimeReason: { type: string }
       responses:
         "200": { description: Hours approved for settlement }
+        "201": { description: Hours approved for settlement }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /payments/shifts/{shiftId}/checkout-order:
+    post:
+      tags: [Payments]
+      summary: Create or resume idempotent Razorpay Checkout order for shift settlement
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "201":
+          description: Checkout order and GST breakdown created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment: { $ref: "#/components/schemas/PaymentRecord" }
+                  order:
+                    type: object
+                    properties:
+                      gatewayOrderId: { type: string }
+                      amountPaise: { type: integer }
+                      currency: { type: string, example: INR }
+                      keyId: { type: string }
+                      provider: { type: string }
+                      mode: { type: string, enum: [live, sandbox] }
+                  breakdown: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /payments/shifts/{shiftId}/verify-checkout:
+    post:
+      tags: [Payments]
+      summary: Verify Razorpay Checkout signature/capture and execute split Route payouts + double-entry ledger
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [razorpay_order_id]
+              properties:
+                razorpay_order_id: { type: string }
+                razorpay_payment_id: { type: string }
+                razorpay_signature: { type: string }
+                sandboxAutoSign:
+                  type: boolean
+                  description: Forbidden in production or live gateway mode
+      responses:
+        "200": { description: Settlement verified and transfers recorded }
+        "201": { description: Settlement verified and transfers recorded }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /payments/shifts/{shiftId}/settle:
     post:
       tags: [Payments]
-      summary: Pay total shift amount and execute automated split settlement + GST invoice
+      summary: Sandbox-only direct shift settlement (disabled in production/live gateway mode)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
       responses:
-        "200": { description: Shift settled and worker payouts executed }
-  /applications/{appId}/review:
+        "200": { description: Shift settled in sandbox mode }
+        "201": { description: Shift settled in sandbox mode }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /payments/shifts/{shiftId}/status:
+    get:
+      tags: [Payments]
+      summary: Reconcile checkout payment status and per-worker Route transfer/UTR states for a shift
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Payment and transfer reconciliation state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shiftId: { type: string }
+                  shiftStatus: { type: string }
+                  latestPayment:
+                    oneOf:
+                      - $ref: "#/components/schemas/PaymentRecord"
+                      - type: "null"
+                  payments:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PaymentRecord"
+                  payoutTransfers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PayoutTransfer"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /payments/transfers/{transferId}/retry:
     post:
-      tags: [Shifts]
-      summary: Submit two-way rating and review after settlement
+      tags: [Payments]
+      summary: Retry a FAILED or REVERSED worker payout transfer without double-crediting earned ledger balance
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Transfer retry executed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayoutTransfer"
+        "201":
+          description: Transfer retry executed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayoutTransfer"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /payments/invoices/{paymentId}:
+    get:
+      tags: [Payments]
+      summary: Get GST tax invoice JSON for a payment (owning business or ADMIN)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Payment invoice details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentRecord"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /payments/invoices/{paymentId}/html:
+    get:
+      tags: [Payments]
+      summary: Get printable GST tax invoice HTML (owning business or ADMIN)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Printable invoice HTML payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoiceNumber: { type: string }
+                  html: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /payments/receipts/{applicationId}:
+    get:
+      tags: [Payments]
+      summary: Get worker payout receipt including transferStatus and confirmed UTR
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Worker payout receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  receiptId: { type: string }
+                  workerName: { type: string }
+                  upiVpa: { type: string }
+                  companyName: { type: string }
+                  shiftTitle: { type: string }
+                  venueName: { type: string }
+                  approvedHours: { type: number }
+                  overtimeMinutes: { type: integer }
+                  netWageInr: { type: number }
+                  invoiceNumber: { type: string }
+                  utr: { type: string, nullable: true }
+                  transferStatus: { type: string, enum: [PENDING, RETRYING, PROCESSED, FAILED, REVERSED] }
+                  failureReason: { type: string, nullable: true }
+                  providerTransferId: { type: string, nullable: true }
+                  settledAt: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /payments/applications/{appId}/review:
+    post:
+      tags: [Payments]
+      summary: Submit two-way rating and review after shift settlement
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: appId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string }
+                tags: { type: array, items: { type: string } }
       responses:
         "201": { description: Review saved and reliability score updated }
-  /disputes:
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /webhooks/payment-gateway:
     post:
-      tags: [Admin]
-      summary: Raise attendance or payout dispute
+      tags: [Webhooks]
+      summary: Handle Razorpay payment & Route transfer webhooks (HMAC verified via x-razorpay-signature)
+      parameters:
+        - name: x-razorpay-signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event]
+              properties:
+                event:
+                  type: string
+                  enum:
+                    - payment.captured
+                    - order.paid
+                    - payment.failed
+                    - transfer.processed
+                    - transfer.failed
+                    - transfer.reversed
+                payload:
+                  type: object
+                  additionalProperties: true
       responses:
-        "201": { description: Dispute ticket created }
+        "200": { description: Webhook processed or acknowledged }
+        "201": { description: Webhook processed or acknowledged }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /admin/overview:
     get:
       tags: [Admin]
-      summary: Operations console metrics, KYC queue, disputes, rules, cities, categories
+      summary: Operations console overview (KYC queue, disputes, reports, flagged shifts, rules, cities, ledger, surge forecast)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: city
+          in: query
+          required: false
+          schema: { type: string, default: Bengaluru }
       responses:
         "200": { description: Admin overview payload }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/surge-forecast:
+    get:
+      tags: [Admin]
+      summary: Get city-evidence-gated 7-day surge demand forecast (returns INSUFFICIENT_CITY_DATA when city < 10 shifts)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: city
+          in: query
+          required: false
+          schema: { type: string, default: Bengaluru }
+      responses:
+        "200":
+          description: City-specific surge forecast
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SurgeForecastResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/reports:
+    get:
+      tags: [Admin]
+      summary: List Trust & Safety shift listing reports
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      responses:
+        "200": { description: Shift reports list }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/reports/{id}/resolve:
+    post:
+      tags: [Admin]
+      summary: Resolve a shift listing report (and optionally block the shift)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolutionNote]
+              properties:
+                status: { type: string, enum: [REVIEWED, DISMISSED, ACTIONED] }
+                resolutionNote: { type: string }
+                blockShift: { type: boolean }
+      responses:
+        "200": { description: Listing report resolved }
+        "201": { description: Listing report resolved }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /admin/scheduler/run:
+    post:
+      tags: [Admin]
+      summary: Trigger reminder & no-show scheduler cycle manually
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      responses:
+        "200": { description: Scheduler cycle summary }
+        "201": { description: Scheduler cycle summary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/users/{userId}/status:
+    patch:
+      tags: [Admin]
+      summary: Activate, suspend, or ban a user account
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACTIVE, SUSPENDED, BANNED] }
+      responses:
+        "200": { description: User status updated }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /admin/kyc/{id}/decision:
     post:
       tags: [Admin]
-      summary: Approve or reject worker/business KYC submission
+      summary: Approve or reject worker/business KYC submission and persist KycDecisionLog
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [VERIFIED, REJECTED] }
+                reasonCode: { type: string }
+                note: { type: string, description: Required when decision is REJECTED }
       responses:
-        "200": { description: KYC decision applied }
+        "200": { description: KYC decision applied and logged }
+        "201": { description: KYC decision applied and logged }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /admin/disputes:
+    post:
+      tags: [Admin]
+      summary: Raise attendance or payout dispute (involved worker, shift business, or ADMIN)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [applicationId, category, description]
+              properties:
+                applicationId: { type: string }
+                category: { type: string }
+                description: { type: string }
+      responses:
+        "201": { description: Dispute ticket created }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /admin/disputes/{id}/resolve:
     post:
       tags: [Admin]
-      summary: Resolve dispute, adjust hours/payout, or issue strike/suspension
+      summary: Resolve dispute, optionally issue reliability strike or suspend worker
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolutionNote]
+              properties:
+                resolutionNote: { type: string }
+                issueStrike: { type: boolean }
+                suspendWorker: { type: boolean }
       responses:
         "200": { description: Dispute resolved }
+        "201": { description: Dispute resolved }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /admin/pricing-rules:
     post:
       tags: [Admin]
-      summary: Create or update city/category/surge commission rule
+      summary: Create city/category/surge commission rule
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, feePercent, minWageFloor]
+              properties:
+                name: { type: string }
+                cityId: { type: string }
+                categoryId: { type: string }
+                isSurge: { type: boolean }
+                feePercent: { type: number }
+                minWageFloor: { type: number }
+                zeroFeeTrialDays: { type: integer }
       responses:
-        "200": { description: Pricing rule saved }
+        "201": { description: Pricing rule saved }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /admin/cities:
     post:
       tags: [Admin]
       summary: Enable or configure launch city
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, state, lat, lng]
+              properties:
+                name: { type: string }
+                state: { type: string }
+                lat: { type: number }
+                lng: { type: number }
+                isActive: { type: boolean }
       responses:
         "200": { description: City saved }
+        "201": { description: City saved }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /admin/categories:
     post:
       tags: [Admin]
       summary: Enable or configure shift job category
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, name, minHourlyWage, defaultDress]
+              properties:
+                slug: { type: string }
+                name: { type: string }
+                minHourlyWage: { type: number }
+                defaultDress: { type: string }
+                isActive: { type: boolean }
       responses:
         "200": { description: Category saved }
+        "201": { description: Category saved }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/shifts/{id}/moderate:
+    post:
+      tags: [Admin]
+      summary: Approve (OPEN) or block (BLOCKED) a shift under moderation review
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [OPEN, BLOCKED] }
+                reason: { type: string }
+      responses:
+        "200": { description: Moderation decision applied }
+        "201": { description: Moderation decision applied }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /storage/kyc-upload:
+    post:
+      tags: [Storage]
+      summary: Upload base64 KYC image/PDF to AES-256-GCM (PSENC1) encrypted vault
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [side, base64Data]
+              properties:
+                side: { type: string, enum: [front, back, selfie, gst] }
+                mimeType: { type: string, example: image/jpeg }
+                base64Data: { type: string }
+      responses:
+        "201":
+          description: Encrypted KYC file stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  fileUrl: { type: string, example: "/api/v1/storage/kyc/usr_123/front_abcd1234.jpg" }
+                  sizeBytes: { type: integer }
+                  mimeType: { type: string }
+                  encrypted: { type: boolean }
+                  provider: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /storage/kyc/{ownerId}/{fileName}:
+    get:
+      tags: [Storage]
+      summary: Fetch decrypted KYC document (restricted to document owner or ADMIN)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: fileName
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Decrypted binary image or PDF stream
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+            application/pdf: {}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "410":
+          description: Legacy or missing vault object requiring user re-upload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyEvidenceError"

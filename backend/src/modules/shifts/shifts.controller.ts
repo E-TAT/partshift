@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
@@ -10,12 +11,45 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
 import { haversineDistanceMeters } from '../../common/geo.util';
 import { AiClientService } from '../../integrations/ai-client.service';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
+
+interface LandmarkEntry {
+  name: string;
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+}
+
+const LOCAL_LANDMARKS: LandmarkEntry[] = [
+  { name: 'Koramangala 4th Block', address: '80 Feet Road, 4th Block, Koramangala, Bengaluru 560034', city: 'Bengaluru', lat: 12.9352, lng: 77.6245 },
+  { name: 'Indiranagar 100 Feet Road', address: '100 Feet Road, Indiranagar, Bengaluru 560038', city: 'Bengaluru', lat: 12.9784, lng: 77.6408 },
+  { name: 'MG Road', address: 'Mahatma Gandhi Road, Bengaluru 560001', city: 'Bengaluru', lat: 12.9756, lng: 77.6066 },
+  { name: 'Whitefield ITPL', address: 'ITPL Main Road, Whitefield, Bengaluru 560066', city: 'Bengaluru', lat: 12.985, lng: 77.7366 },
+  { name: 'HSR Layout Sector 2', address: '27th Main Road, HSR Layout, Bengaluru 560102', city: 'Bengaluru', lat: 12.9121, lng: 77.6446 },
+  { name: 'Jayanagar 4th Block', address: '11th Main Road, Jayanagar, Bengaluru 560011', city: 'Bengaluru', lat: 12.925, lng: 77.5938 },
+  { name: 'Bandra West', address: 'Linking Road, Bandra West, Mumbai 400050', city: 'Mumbai', lat: 19.0596, lng: 72.8295 },
+  { name: 'Lower Parel', address: 'Senapati Bapat Marg, Lower Parel, Mumbai 400013', city: 'Mumbai', lat: 18.9977, lng: 72.8304 },
+  { name: 'Andheri West', address: 'Link Road, Andheri West, Mumbai 400053', city: 'Mumbai', lat: 19.1363, lng: 72.8277 },
+  { name: 'Connaught Place', address: 'Rajiv Chowk, Connaught Place, New Delhi 110001', city: 'Delhi NCR', lat: 28.6315, lng: 77.2167 },
+  { name: 'DLF CyberHub Gurugram', address: 'DLF Cyber City, Phase 2, Gurugram 122002', city: 'Delhi NCR', lat: 28.495, lng: 77.0895 },
+  { name: 'Noida Sector 18', address: 'Sector 18 Market, Noida 201301', city: 'Delhi NCR', lat: 28.5708, lng: 77.3261 },
+];
+
+function isValidTimeZone(tz: string): boolean {
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 @Controller('shifts')
 export class ShiftsController {
@@ -31,6 +65,9 @@ export class ShiftsController {
     lng: number,
     radiusKm: number,
     minPay: number,
+    categorySlug?: string,
+    instantOnly?: boolean,
+    cityId?: string,
   ): Promise<string[] | null> {
     if (!process.env.DATABASE_URL?.startsWith('postgres')) {
       return null;
@@ -42,9 +79,13 @@ export class ShiftsController {
         SELECT s.id
         FROM "Shift" s
         INNER JOIN "Venue" v ON s."venueId" = v.id
+        LEFT JOIN "Category" c ON s."categoryId" = c.id
         WHERE s.status IN ('OPEN', 'FILLED')
           AND s."moderationStatus" = 'APPROVED'
           AND s."payRate" >= ${minPay}
+          AND (${instantOnly ? true : false} = false OR s."instantBook" = true)
+          AND (${categorySlug || null}::text IS NULL OR c.slug = ${categorySlug || null})
+          AND (${cityId || null}::text IS NULL OR s."cityId" = ${cityId || null})
           AND ST_DWithin(
             ST_SetSRID(ST_MakePoint(v.lng, v.lat), 4326)::geography,
             ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography,
@@ -53,7 +94,6 @@ export class ShiftsController {
       `;
       return rows.map((row) => row.id);
     } catch {
-      // Fall back to existing Prisma + Haversine query when PostGIS is unavailable
       return null;
     }
   }
@@ -65,6 +105,97 @@ export class ShiftsController {
       this.prisma.category.findMany({ where: { isActive: true } }),
     ]);
     return { cities, categories };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('geocode')
+  async geocodeAddress(@Query('q') query?: string) {
+    const q = (query || '').trim();
+    if (!q) {
+      return { query: '', results: [] };
+    }
+    const lower = q.toLowerCase();
+
+    const cities = await this.prisma.city.findMany({ where: { isActive: true } });
+    const cityMap = new Map(cities.map((c) => [c.name.toLowerCase(), c]));
+
+    const localResults: Array<{
+      displayName: string;
+      address: string;
+      cityId: string | null;
+      cityName: string;
+      lat: number;
+      lng: number;
+      source: 'local_landmark' | 'city_center' | 'nominatim';
+    }> = [];
+
+    for (const lm of LOCAL_LANDMARKS) {
+      if (
+        lm.name.toLowerCase().includes(lower) ||
+        lm.address.toLowerCase().includes(lower) ||
+        lm.city.toLowerCase().includes(lower)
+      ) {
+        const matchedCity = cityMap.get(lm.city.toLowerCase());
+        localResults.push({
+          displayName: `${lm.name}, ${lm.city}`,
+          address: lm.address,
+          cityId: matchedCity?.id || null,
+          cityName: lm.city,
+          lat: lm.lat,
+          lng: lm.lng,
+          source: 'local_landmark',
+        });
+      }
+    }
+
+    for (const city of cities) {
+      if (city.name.toLowerCase().includes(lower) || city.state.toLowerCase().includes(lower)) {
+        localResults.push({
+          displayName: `${city.name}, ${city.state}`,
+          address: `${city.name}, ${city.state}`,
+          cityId: city.id,
+          cityName: city.name,
+          lat: city.lat,
+          lng: city.lng,
+          source: 'city_center',
+        });
+      }
+    }
+
+    if (localResults.length > 0 || process.env.NODE_ENV === 'test') {
+      return { query: q, results: localResults.slice(0, 8) };
+    }
+
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=in&q=${encodeURIComponent(q)}`,
+        {
+          headers: { 'User-Agent': 'PartShift-VenueGeocoder/1.0' },
+          signal: AbortSignal.timeout(1800),
+        },
+      );
+      if (res.ok) {
+        const items = (await res.json()) as Array<{
+          display_name: string;
+          lat: string;
+          lon: string;
+        }>;
+        const remote = items.map((item) => ({
+          displayName: item.display_name,
+          address: item.display_name,
+          cityId: null,
+          cityName: '',
+          lat: Number(item.lat),
+          lng: Number(item.lon),
+          source: 'nominatim' as const,
+        }));
+        return { query: q, results: remote };
+      }
+    } catch {
+      // Offline / rate-limited fallback
+    }
+
+    return { query: q, results: localResults };
   }
 
   @UseGuards(JwtAuthGuard)
@@ -87,6 +218,7 @@ export class ShiftsController {
     @CurrentUser() user: AuthUser,
     @Query('lat') latStr?: string,
     @Query('lng') lngStr?: string,
+    @Query('cityId') cityId?: string,
     @Query('radiusKm') radiusStr?: string,
     @Query('category') categorySlug?: string,
     @Query('minPay') minPayStr?: string,
@@ -94,14 +226,89 @@ export class ShiftsController {
     @Query('instantBook') instantBookStr?: string,
   ) {
     const worker = await this.prisma.workerProfile.findUnique({ where: { userId: user.userId } });
-    const lat = latStr ? parseFloat(latStr) : worker?.homeLat ?? 12.9716;
-    const lng = lngStr ? parseFloat(lngStr) : worker?.homeLng ?? 77.5946;
-    const radiusKm = radiusStr ? parseFloat(radiusStr) : 30;
-    const minPay = minPayStr ? parseFloat(minPayStr) : 0;
-    const maxHours = maxHoursStr ? parseFloat(maxHoursStr) : 24;
+
+    const latProvided = latStr !== undefined && latStr.trim() !== '';
+    const lngProvided = lngStr !== undefined && lngStr.trim() !== '';
+    if (latProvided !== lngProvided) {
+      throw new BadRequestException('Both lat and lng must be provided together');
+    }
+
+    let lat: number | null = null;
+    let lng: number | null = null;
+    if (latProvided && lngProvided) {
+      const parsedLat = Number(latStr);
+      const parsedLng = Number(lngStr);
+      if (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90) {
+        throw new BadRequestException('lat must be a valid latitude between -90 and 90');
+      }
+      if (!Number.isFinite(parsedLng) || parsedLng < -180 || parsedLng > 180) {
+        throw new BadRequestException('lng must be a valid longitude between -180 and 180');
+      }
+      lat = parsedLat;
+      lng = parsedLng;
+    }
+
+    if ((lat === null || lng === null) && cityId) {
+      const city = await this.prisma.city.findUnique({ where: { id: cityId } });
+      if (!city) {
+        throw new NotFoundException('City not found');
+      }
+      lat = city.lat;
+      lng = city.lng;
+    }
+
+    if (lat === null || lng === null) {
+      if (worker?.homeLat != null && worker?.homeLng != null) {
+        lat = worker.homeLat;
+        lng = worker.homeLng;
+      } else {
+        const firstActiveCity = await this.prisma.city.findFirst({
+          where: { isActive: true },
+          orderBy: { createdAt: 'asc' },
+        });
+        lat = firstActiveCity?.lat ?? 12.9716;
+        lng = firstActiveCity?.lng ?? 77.5946;
+      }
+    }
+
+    let radiusKm = 30;
+    if (radiusStr !== undefined && radiusStr.trim() !== '') {
+      const parsedRadius = Number(radiusStr);
+      if (!Number.isFinite(parsedRadius) || parsedRadius <= 0) {
+        throw new BadRequestException('radiusKm must be a positive number');
+      }
+      radiusKm = parsedRadius;
+    }
+
+    let minPay = 0;
+    if (minPayStr !== undefined && minPayStr.trim() !== '') {
+      const parsedMinPay = Number(minPayStr);
+      if (!Number.isFinite(parsedMinPay) || parsedMinPay < 0) {
+        throw new BadRequestException('minPay must be a non-negative number');
+      }
+      minPay = parsedMinPay;
+    }
+
+    let maxHours = 24;
+    if (maxHoursStr !== undefined && maxHoursStr.trim() !== '') {
+      const parsedMaxHours = Number(maxHoursStr);
+      if (!Number.isFinite(parsedMaxHours) || parsedMaxHours <= 0) {
+        throw new BadRequestException('maxHours must be a positive number');
+      }
+      maxHours = parsedMaxHours;
+    }
+
     const instantOnly = instantBookStr === 'true';
 
-    const postgisShiftIds = await this.findNearbyShiftIdsPostGis(lat, lng, radiusKm, minPay);
+    const postgisShiftIds = await this.findNearbyShiftIdsPostGis(
+      lat,
+      lng,
+      radiusKm,
+      minPay,
+      categorySlug,
+      instantOnly,
+      cityId,
+    );
     if (postgisShiftIds !== null && postgisShiftIds.length === 0) {
       return [];
     }
@@ -112,6 +319,7 @@ export class ShiftsController {
         status: { in: ['OPEN', 'FILLED'] },
         moderationStatus: 'APPROVED',
         payRate: { gte: minPay },
+        ...(cityId ? { cityId } : {}),
         ...(instantOnly ? { instantBook: true } : {}),
         ...(categorySlug ? { category: { slug: categorySlug } } : {}),
       },
@@ -125,11 +333,13 @@ export class ShiftsController {
     });
 
     const skills: string[] = worker ? JSON.parse(worker.skillsJson || '[]') : [];
+    const radiusMeters = radiusKm * 1000;
 
     const enriched = await Promise.all(
       shifts.map(async (shift) => {
-        const distanceMeters = haversineDistanceMeters(lat, lng, shift.venue.lat, shift.venue.lng);
-        const durationHours = Math.round(((shift.endAt.getTime() - shift.startAt.getTime()) / (1000 * 3600)) * 10) / 10;
+        const distanceMeters = haversineDistanceMeters(lat!, lng!, shift.venue.lat, shift.venue.lng);
+        const durationHours =
+          Math.round(((shift.endAt.getTime() - shift.startAt.getTime()) / (1000 * 3600)) * 10) / 10;
         const rank = await this.aiClient.rankCandidate({
           workerId: worker?.id || user.userId,
           distanceMeters,
@@ -142,7 +352,9 @@ export class ShiftsController {
         return {
           ...shift,
           durationHours,
+          distanceMeters,
           distanceKm: Math.round((distanceMeters / 1000) * 10) / 10,
+          remainingSpots: Math.max(0, shift.requiredHeadcount - shift.filledHeadcount),
           matchScore: rank.matchScore,
           myApplication: Array.isArray(shift.applications) ? shift.applications[0] || null : null,
         };
@@ -150,7 +362,7 @@ export class ShiftsController {
     );
 
     return enriched
-      .filter((s) => s.distanceKm <= radiusKm && s.durationHours <= maxHours)
+      .filter((s) => s.distanceMeters <= radiusMeters && s.durationHours <= maxHours)
       .sort((a, b) => b.matchScore - a.matchScore);
   }
 
@@ -185,7 +397,7 @@ export class ShiftsController {
           },
           orderBy: { matchScore: 'desc' },
         },
-        payments: true,
+        payments: { include: { payoutTransfers: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -207,6 +419,7 @@ export class ShiftsController {
       requiredHeadcount: number;
       startAt: string;
       endAt: string;
+      timezone?: string;
       payType?: 'HOURLY' | 'FIXED';
       payRate: number;
       instantBook?: boolean;
@@ -217,21 +430,53 @@ export class ShiftsController {
     const biz = await this.prisma.businessProfile.findUnique({ where: { userId: user.userId } });
     if (!biz) throw new NotFoundException('Business not found');
 
+    if (biz.kycStatus !== 'VERIFIED') {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'BUSINESS_KYC_REQUIRED',
+        kycStatus: biz.kycStatus,
+        message:
+          'Business verification (GST KYC) is required before publishing shifts. Submit your GSTIN and registration certificate in Business Verification.',
+      });
+    }
+
     const venue = await this.prisma.venue.findFirst({
       where: { id: body.venueId, businessId: biz.id },
     });
     if (!venue) throw new BadRequestException('Venue does not belong to your business');
 
-    const category = body.categoryId
-      ? await this.prisma.category.findUnique({ where: { id: body.categoryId } })
-      : null;
+    const timezone = (body.timezone || 'Asia/Kolkata').trim();
+    if (!isValidTimeZone(timezone)) {
+      throw new BadRequestException(`Invalid timezone "${timezone}"`);
+    }
+
+    const headcount = Number(body.requiredHeadcount);
+    if (!Number.isFinite(headcount) || headcount < 1) {
+      throw new BadRequestException('requiredHeadcount must be at least 1');
+    }
 
     const startAt = new Date(body.startAt);
     const endAt = new Date(body.endAt);
+    if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) {
+      throw new BadRequestException('Valid ISO startAt and endAt timestamps are required');
+    }
+
+    const fiveMinAgo = Date.now() - 5 * 60 * 1000;
+    if (startAt.getTime() < fiveMinAgo) {
+      throw new BadRequestException('Shift startAt must be in the future');
+    }
+
     const durationHours = (endAt.getTime() - startAt.getTime()) / (1000 * 3600);
-    if (Number.isNaN(durationHours) || durationHours <= 0) {
+    if (durationHours <= 0) {
       throw new BadRequestException('endAt must be after startAt');
     }
+    if (durationHours < 1 || durationHours > 24) {
+      throw new BadRequestException('Shift duration must be between 1 and 24 hours');
+    }
+
+    const category = body.categoryId
+      ? await this.prisma.category.findUnique({ where: { id: body.categoryId } })
+      : null;
 
     const minFloor = category?.minHourlyWage ?? 120;
     const moderation = await this.aiClient.screenShiftPost({
@@ -247,6 +492,17 @@ export class ShiftsController {
       throw new BadRequestException(`Shift blocked by Trust Layer: ${moderation.reasons.join('; ')}`);
     }
 
+    const unavailableQueue =
+      moderation.serviceAvailable === false && this.aiClient.shouldQueueOnModerationOutage();
+
+    const shiftStatus =
+      unavailableQueue || moderation.decision === 'FLAG_REVIEW' ? 'MODERATION_PENDING' : 'OPEN';
+    const modStatus = unavailableQueue
+      ? 'UNAVAILABLE_RETRY'
+      : moderation.decision === 'FLAG_REVIEW'
+        ? 'FLAGGED'
+        : 'APPROVED';
+
     const shift = await this.prisma.shift.create({
       data: {
         businessId: biz.id,
@@ -257,15 +513,16 @@ export class ShiftsController {
         roleName: body.roleName,
         description: body.description,
         dressCode: body.dressCode || category?.defaultDress || 'Smart Casual',
-        requiredHeadcount: Math.max(1, Number(body.requiredHeadcount || 1)),
+        requiredHeadcount: Math.floor(headcount),
         startAt,
         endAt,
+        timezone,
         payType: body.payType || 'HOURLY',
         payRate: Number(body.payRate),
         instantBook: Boolean(body.instantBook),
         isSurge: Boolean(body.isSurge),
-        status: moderation.decision === 'FLAG_REVIEW' ? 'MODERATION_PENDING' : 'OPEN',
-        moderationStatus: moderation.decision === 'FLAG_REVIEW' ? 'FLAGGED' : 'APPROVED',
+        status: shiftStatus,
+        moderationStatus: modStatus,
         moderationReason: moderation.reasons.join('; ') || null,
         templateName: body.templateName || null,
       },
@@ -276,14 +533,138 @@ export class ShiftsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post(':id/retry-moderation')
+  @Roles('BUSINESS', 'ADMIN')
+  async retryModeration(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const shift = await this.prisma.shift.findUnique({
+      where: { id },
+      include: { business: true, category: true, venue: true },
+    });
+    if (!shift) throw new NotFoundException('Shift not found');
+    if (user.role === 'BUSINESS' && shift.business.userId !== user.userId) {
+      throw new ForbiddenException('Not your shift');
+    }
+    if (shift.moderationStatus !== 'UNAVAILABLE_RETRY') {
+      throw new BadRequestException(
+        `Moderation retry is only allowed when moderationStatus is UNAVAILABLE_RETRY (current: ${shift.moderationStatus})`,
+      );
+    }
+
+    const durationHours = Math.max(
+      1,
+      (shift.endAt.getTime() - shift.startAt.getTime()) / (1000 * 3600),
+    );
+    const moderation = await this.aiClient.screenShiftPost({
+      title: shift.title,
+      description: shift.description,
+      payRate: shift.payRate,
+      payType: shift.payType,
+      minWageFloor: shift.category?.minHourlyWage ?? 120,
+      durationHours,
+    });
+
+    const unavailableAgain =
+      moderation.serviceAvailable === false && this.aiClient.shouldQueueOnModerationOutage();
+
+    let nextStatus = 'OPEN';
+    let nextModStatus = 'APPROVED';
+    if (moderation.decision === 'BLOCK') {
+      nextStatus = 'BLOCKED';
+      nextModStatus = 'BLOCKED';
+    } else if (unavailableAgain) {
+      nextStatus = 'MODERATION_PENDING';
+      nextModStatus = 'UNAVAILABLE_RETRY';
+    } else if (moderation.decision === 'FLAG_REVIEW') {
+      nextStatus = 'MODERATION_PENDING';
+      nextModStatus = 'FLAGGED';
+    }
+
+    const updated = await this.prisma.shift.update({
+      where: { id: shift.id },
+      data: {
+        status: nextStatus,
+        moderationStatus: nextModStatus,
+        moderationReason: moderation.reasons.join('; ') || null,
+      },
+      include: { venue: true, category: true },
+    });
+
+    return { shift: updated, moderation };
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Post(':id/clone')
   @Roles('BUSINESS')
-  async cloneShift(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { offsetDays?: number }) {
+  async cloneShift(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { offsetDays?: number },
+  ) {
     const biz = await this.prisma.businessProfile.findUnique({ where: { userId: user.userId } });
-    const src = await this.prisma.shift.findUnique({ where: { id } });
-    if (!src || !biz || src.businessId !== biz.id) throw new NotFoundException('Shift not found');
+    if (!biz) throw new NotFoundException('Business not found');
+    if (biz.kycStatus !== 'VERIFIED') {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'BUSINESS_KYC_REQUIRED',
+        kycStatus: biz.kycStatus,
+        message: 'Business verification (GST KYC) is required before publishing shifts.',
+      });
+    }
 
-    const offsetMs = (body.offsetDays ?? 7) * 24 * 3600 * 1000;
+    const src = await this.prisma.shift.findUnique({
+      where: { id },
+      include: { category: true },
+    });
+    if (!src || src.businessId !== biz.id) throw new NotFoundException('Shift not found');
+
+    if (src.status === 'BLOCKED' || src.moderationStatus === 'BLOCKED') {
+      throw new BadRequestException('Cannot clone a shift blocked by Trust & Safety');
+    }
+
+    const offsetDays = body?.offsetDays ?? 7;
+    if (typeof offsetDays !== 'number' || !Number.isFinite(offsetDays)) {
+      throw new BadRequestException('offsetDays must be a valid number');
+    }
+
+    const offsetMs = offsetDays * 24 * 3600 * 1000;
+    const startAt = new Date(src.startAt.getTime() + offsetMs);
+    const endAt = new Date(src.endAt.getTime() + offsetMs);
+
+    const fiveMinAgo = Date.now() - 5 * 60 * 1000;
+    if (startAt.getTime() < fiveMinAgo) {
+      throw new BadRequestException('Cloned shift startAt must be in the future');
+    }
+
+    const durationHours = (endAt.getTime() - startAt.getTime()) / (1000 * 3600);
+    if (durationHours < 1 || durationHours > 24) {
+      throw new BadRequestException('Shift duration must be between 1 and 24 hours');
+    }
+
+    const minFloor = src.category?.minHourlyWage ?? 120;
+    const moderation = await this.aiClient.screenShiftPost({
+      title: src.title,
+      description: src.description,
+      payRate: src.payRate,
+      payType: src.payType,
+      minWageFloor: minFloor,
+      durationHours,
+    });
+
+    if (moderation.decision === 'BLOCK') {
+      throw new BadRequestException(`Shift blocked by Trust Layer: ${moderation.reasons.join('; ')}`);
+    }
+
+    const unavailableQueue =
+      moderation.serviceAvailable === false && this.aiClient.shouldQueueOnModerationOutage();
+
+    const shiftStatus =
+      unavailableQueue || moderation.decision === 'FLAG_REVIEW' ? 'MODERATION_PENDING' : 'OPEN';
+    const modStatus = unavailableQueue
+      ? 'UNAVAILABLE_RETRY'
+      : moderation.decision === 'FLAG_REVIEW'
+        ? 'FLAGGED'
+        : 'APPROVED';
+
     return this.prisma.shift.create({
       data: {
         businessId: src.businessId,
@@ -296,14 +677,16 @@ export class ShiftsController {
         dressCode: src.dressCode,
         requiredHeadcount: src.requiredHeadcount,
         filledHeadcount: 0,
-        startAt: new Date(src.startAt.getTime() + offsetMs),
-        endAt: new Date(src.endAt.getTime() + offsetMs),
+        startAt,
+        endAt,
+        timezone: src.timezone,
         payType: src.payType,
         payRate: src.payRate,
         instantBook: src.instantBook,
         isSurge: src.isSurge,
-        status: 'OPEN',
-        moderationStatus: 'APPROVED',
+        status: shiftStatus,
+        moderationStatus: modStatus,
+        moderationReason: moderation.reasons.join('; ') || null,
       },
     });
   }
@@ -311,12 +694,40 @@ export class ShiftsController {
   @UseGuards(JwtAuthGuard)
   @Get(':id')
   async getShift(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    if (user.role === 'WORKER') {
+      const worker = await this.prisma.workerProfile.findUnique({
+        where: { userId: user.userId },
+        select: { id: true },
+      });
+      const shift = await this.prisma.shift.findUnique({
+        where: { id },
+        include: {
+          venue: { include: { city: true } },
+          category: true,
+          business: { select: { id: true, companyName: true, avgRating: true, kycStatus: true } },
+          applications: worker
+            ? {
+                where: { workerId: worker.id },
+                include: { attendance: true },
+              }
+            : false,
+        },
+      });
+      if (!shift) throw new NotFoundException('Shift not found');
+      const { applications, ...rest } = shift as any;
+      return {
+        ...rest,
+        remainingSpots: Math.max(0, shift.requiredHeadcount - shift.filledHeadcount),
+        myApplication: Array.isArray(applications) ? applications[0] || null : null,
+      };
+    }
+
     const shift = await this.prisma.shift.findUnique({
       where: { id },
       include: {
         venue: { include: { city: true } },
         category: true,
-        business: { select: { id: true, companyName: true, avgRating: true, kycStatus: true } },
+        business: { select: { id: true, userId: true, companyName: true, avgRating: true, kycStatus: true } },
         applications: {
           include: {
             worker: {
@@ -337,7 +748,19 @@ export class ShiftsController {
       },
     });
     if (!shift) throw new NotFoundException('Shift not found');
-    return shift;
+
+    if (user.role === 'BUSINESS' && shift.business.userId !== user.userId) {
+      const { applications: _apps, payments: _pays, ...publicShift } = shift;
+      return {
+        ...publicShift,
+        remainingSpots: Math.max(0, shift.requiredHeadcount - shift.filledHeadcount),
+      };
+    }
+
+    return {
+      ...shift,
+      remainingSpots: Math.max(0, shift.requiredHeadcount - shift.filledHeadcount),
+    };
   }
 
   @UseGuards(JwtAuthGuard)
@@ -347,68 +770,114 @@ export class ShiftsController {
     const worker = await this.prisma.workerProfile.findUnique({ where: { userId: user.userId } });
     if (!worker) throw new NotFoundException('Worker profile not found');
     if (worker.kycStatus !== 'VERIFIED' && !worker.verifiedBadge) {
-      throw new ForbiddenException('Complete KYC verification to earn your Verified Worker badge before applying');
+      throw new ForbiddenException(
+        'Complete 18+ KYC verification to earn your Verified Worker badge before applying',
+      );
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const shift = await tx.shift.findUnique({
-        where: { id: shiftId },
-        include: { venue: true, business: true },
-      });
-      if (!shift || shift.status !== 'OPEN') {
-        throw new BadRequestException('Shift is not open for applications');
-      }
-
-      const existing = await tx.shiftApplication.findUnique({
-        where: { shiftId_workerId: { shiftId, workerId: worker.id } },
-      });
-      if (existing) return existing;
-
-      const distM =
-        worker.homeLat && worker.homeLng
-          ? haversineDistanceMeters(worker.homeLat, worker.homeLng, shift.venue.lat, shift.venue.lng)
-          : 4000;
-      const rank = await this.aiClient.rankCandidate({
-        workerId: worker.id,
-        distanceMeters: distM,
-        reliabilityScore: worker.reliabilityScore,
-        completedShifts: worker.completedShifts,
-        skills: JSON.parse(worker.skillsJson || '[]'),
-        roleName: shift.roleName,
-        verifiedBadge: worker.verifiedBadge,
-      });
-
-      const autoConfirm = shift.instantBook && shift.filledHeadcount < shift.requiredHeadcount;
-      const app = await tx.shiftApplication.create({
-        data: {
-          shiftId,
-          workerId: worker.id,
-          status: autoConfirm ? 'CONFIRMED' : 'APPLIED',
-          matchScore: rank.matchScore,
-          noShowRisk: rank.noShowRisk,
-          lockInConfirmedAt: autoConfirm ? new Date() : null,
-        },
-      });
-
-      if (autoConfirm) {
-        const newFilled = shift.filledHeadcount + 1;
-        await tx.shift.update({
+    let createdResult: { app: any; businessId: string; alreadyApplied: boolean };
+    try {
+      createdResult = await this.prisma.$transaction(async (tx) => {
+        const shift = await tx.shift.findUnique({
           where: { id: shiftId },
+          include: { venue: true, business: true },
+        });
+        if (!shift) {
+          throw new NotFoundException('Shift not found');
+        }
+
+        const existing = await tx.shiftApplication.findUnique({
+          where: { shiftId_workerId: { shiftId, workerId: worker.id } },
+        });
+        if (existing) {
+          return { app: existing, businessId: shift.businessId, alreadyApplied: true };
+        }
+
+        if (shift.status !== 'OPEN' || shift.moderationStatus !== 'APPROVED') {
+          throw new BadRequestException('Shift is not open for applications');
+        }
+
+        const distM =
+          worker.homeLat && worker.homeLng
+            ? haversineDistanceMeters(worker.homeLat, worker.homeLng, shift.venue.lat, shift.venue.lng)
+            : 4000;
+        const rank = await this.aiClient.rankCandidate({
+          workerId: worker.id,
+          distanceMeters: distM,
+          reliabilityScore: worker.reliabilityScore,
+          completedShifts: worker.completedShifts,
+          skills: JSON.parse(worker.skillsJson || '[]'),
+          roleName: shift.roleName,
+          verifiedBadge: worker.verifiedBadge,
+        });
+
+        let autoConfirm = false;
+        if (shift.instantBook) {
+          const claimed = await tx.shift.updateMany({
+            where: {
+              id: shiftId,
+              status: 'OPEN',
+              filledHeadcount: { lt: shift.requiredHeadcount },
+            },
+            data: { filledHeadcount: { increment: 1 } },
+          });
+          if (claimed.count === 0) {
+            throw new ConflictException('Shift just filled; no instant-book positions remaining');
+          }
+          autoConfirm = true;
+          const refreshed = await tx.shift.findUnique({ where: { id: shiftId } });
+          if (refreshed && refreshed.filledHeadcount >= refreshed.requiredHeadcount) {
+            await tx.shift.updateMany({
+              where: { id: shiftId, status: 'OPEN' },
+              data: { status: 'FILLED' },
+            });
+          }
+        }
+
+        const app = await tx.shiftApplication.create({
           data: {
-            filledHeadcount: newFilled,
-            status: newFilled >= shift.requiredHeadcount ? 'FILLED' : 'OPEN',
+            shiftId,
+            workerId: worker.id,
+            status: autoConfirm ? 'CONFIRMED' : 'APPLIED',
+            matchScore: rank.matchScore,
+            noShowRisk: rank.noShowRisk,
+            lockInConfirmedAt: autoConfirm ? new Date() : null,
           },
         });
-      }
 
-      this.realtime.emitShiftUpdate(shiftId, 'application_updated', { applicationId: app.id, status: app.status });
-      this.realtime.emitBusinessEvent(shift.businessId, 'new_application', {
-        shiftId,
-        workerName: worker.fullName,
-        status: app.status,
+        return { app, businessId: shift.businessId, alreadyApplied: false };
       });
-      return app;
-    });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const existing = await this.prisma.shiftApplication.findUnique({
+          where: { shiftId_workerId: { shiftId, workerId: worker.id } },
+        });
+        if (existing) {
+          return { ...existing, alreadyApplied: true };
+        }
+      }
+      throw err;
+    }
+
+    if (!createdResult.alreadyApplied) {
+      try {
+        this.realtime.emitShiftUpdate(shiftId, 'application_updated', {
+          applicationId: createdResult.app.id,
+          status: createdResult.app.status,
+        });
+        this.realtime.emitBusinessEvent(createdResult.businessId, 'new_application', {
+          shiftId,
+          workerName: worker.fullName,
+          status: createdResult.app.status,
+        });
+      } catch {
+        // Ignore realtime errors
+      }
+    }
+
+    return createdResult.alreadyApplied
+      ? { ...createdResult.app, alreadyApplied: true }
+      : createdResult.app;
   }
 
   @UseGuards(JwtAuthGuard)
@@ -420,54 +889,224 @@ export class ShiftsController {
     @Param('appId') appId: string,
     @Body() body: { decision: 'SHORTLISTED' | 'CONFIRMED' | 'STANDBY' | 'REJECTED' },
   ) {
-    const biz = await this.prisma.businessProfile.findUnique({ where: { userId: user.userId } });
-    const shift = await this.prisma.shift.findUnique({ where: { id: shiftId } });
-    if (!shift || !biz || shift.businessId !== biz.id) throw new NotFoundException('Shift not found');
-
-    const app = await this.prisma.shiftApplication.findUnique({
-      where: { id: appId },
-      include: { worker: true },
-    });
-    if (!app || app.shiftId !== shiftId) throw new NotFoundException('Application not found');
-
-    const wasConfirmed = ['CONFIRMED', 'EN_ROUTE', 'CHECKED_IN'].includes(app.status);
-    const becomingConfirmed = body.decision === 'CONFIRMED';
-
-    if (becomingConfirmed && !wasConfirmed && shift.filledHeadcount >= shift.requiredHeadcount) {
-      throw new BadRequestException('Required headcount is already filled; move worker to STANDBY instead');
+    const allowedDecisions = ['SHORTLISTED', 'CONFIRMED', 'STANDBY', 'REJECTED'];
+    if (!allowedDecisions.includes(body?.decision)) {
+      throw new BadRequestException('Invalid decision value');
     }
 
-    const updated = await this.prisma.shiftApplication.update({
-      where: { id: appId },
-      data: {
-        status: body.decision,
-        ...(becomingConfirmed ? { lockInConfirmedAt: new Date() } : {}),
+    const result = await this.prisma.$transaction(async (tx) => {
+      const biz = await tx.businessProfile.findUnique({ where: { userId: user.userId } });
+      const shift = await tx.shift.findUnique({ where: { id: shiftId } });
+      if (!shift || !biz || shift.businessId !== biz.id) {
+        throw new NotFoundException('Shift not found');
+      }
+
+      const app = await tx.shiftApplication.findUnique({
+        where: { id: appId },
+        include: { worker: true },
+      });
+      if (!app || app.shiftId !== shiftId) {
+        throw new NotFoundException('Application not found');
+      }
+
+      const terminalOrActiveStatuses = [
+        'CHECKED_IN',
+        'CHECKED_OUT',
+        'APPROVED',
+        'SETTLED',
+        'WITHDRAWN',
+        'NO_SHOW',
+      ];
+      if (terminalOrActiveStatuses.includes(app.status)) {
+        throw new BadRequestException(`Cannot change application decision from status ${app.status}`);
+      }
+
+      if (app.status === body.decision) {
+        return { updated: app, shift, worker: app.worker, changed: false };
+      }
+
+      const becomingConfirmed = body.decision === 'CONFIRMED';
+      const wasConfirmed = ['CONFIRMED', 'EN_ROUTE'].includes(app.status);
+
+      let updated;
+      if (becomingConfirmed && !wasConfirmed) {
+        const claimed = await tx.shift.updateMany({
+          where: {
+            id: shiftId,
+            filledHeadcount: { lt: shift.requiredHeadcount },
+          },
+          data: { filledHeadcount: { increment: 1 } },
+        });
+        if (claimed.count === 0) {
+          throw new ConflictException(
+            'Required headcount is already filled; move worker to STANDBY instead',
+          );
+        }
+
+        const refreshed = await tx.shift.findUnique({ where: { id: shiftId } });
+        if (refreshed && refreshed.filledHeadcount >= refreshed.requiredHeadcount) {
+          await tx.shift.updateMany({
+            where: { id: shiftId, status: 'OPEN' },
+            data: { status: 'FILLED' },
+          });
+        }
+
+        updated = await tx.shiftApplication.update({
+          where: { id: appId },
+          data: {
+            status: 'CONFIRMED',
+            lockInConfirmedAt: new Date(),
+          },
+        });
+      } else if (wasConfirmed && !becomingConfirmed) {
+        const released = await tx.shiftApplication.updateMany({
+          where: { id: appId, shiftId, status: { in: ['CONFIRMED', 'EN_ROUTE'] } },
+          data: { status: body.decision },
+        });
+        if (released.count === 1) {
+          await tx.shift.updateMany({
+            where: { id: shiftId, filledHeadcount: { gt: 0 } },
+            data: { filledHeadcount: { decrement: 1 } },
+          });
+          await tx.shift.updateMany({
+            where: { id: shiftId, status: 'FILLED' },
+            data: { status: 'OPEN' },
+          });
+        }
+        updated = (await tx.shiftApplication.findUnique({ where: { id: appId } }))!;
+      } else {
+        updated = await tx.shiftApplication.update({
+          where: { id: appId },
+          data: { status: body.decision },
+        });
+      }
+
+      return { updated, shift, worker: app.worker, changed: true };
+    });
+
+    if (result.changed) {
+      try {
+        await this.adapters.notifyUser(
+          result.worker.userId,
+          'PUSH',
+          `Shift Application ${body.decision}`,
+          `Your application for "${result.shift.title}" is now ${body.decision}.`,
+          { shiftId, applicationId: appId },
+        );
+      } catch {
+        // Ignore notification outage
+      }
+      try {
+        this.realtime.emitShiftUpdate(shiftId, 'roster_changed', {
+          applicationId: appId,
+          status: body.decision,
+        });
+        this.realtime.emitWorkerEvent(result.worker.id, 'application_decision', {
+          shiftId,
+          status: body.decision,
+        });
+      } catch {
+        // Ignore realtime outage
+      }
+    }
+
+    return result.updated;
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/withdraw')
+  @Roles('WORKER')
+  async withdrawApplication(@CurrentUser() user: AuthUser, @Param('id') shiftId: string) {
+    const worker = await this.prisma.workerProfile.findUnique({ where: { userId: user.userId } });
+    if (!worker) throw new NotFoundException('Worker not found');
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const app = await tx.shiftApplication.findUnique({
+        where: { shiftId_workerId: { shiftId, workerId: worker.id } },
+        include: { shift: true },
+      });
+      if (!app) throw new NotFoundException('Application not found');
+      if (['CHECKED_IN', 'CHECKED_OUT', 'APPROVED', 'SETTLED', 'NO_SHOW', 'WITHDRAWN'].includes(app.status)) {
+        throw new BadRequestException(`Cannot withdraw application from status ${app.status}`);
+      }
+
+      if (['CONFIRMED', 'EN_ROUTE'].includes(app.status)) {
+        const released = await tx.shiftApplication.updateMany({
+          where: { id: app.id, status: { in: ['CONFIRMED', 'EN_ROUTE'] } },
+          data: { status: 'WITHDRAWN' },
+        });
+        if (released.count === 1) {
+          await tx.shift.updateMany({
+            where: { id: shiftId, filledHeadcount: { gt: 0 } },
+            data: { filledHeadcount: { decrement: 1 } },
+          });
+          await tx.shift.updateMany({
+            where: { id: shiftId, status: 'FILLED' },
+            data: { status: 'OPEN' },
+          });
+        }
+      } else {
+        await tx.shiftApplication.update({
+          where: { id: app.id },
+          data: { status: 'WITHDRAWN' },
+        });
+      }
+
+      const updated = await tx.shiftApplication.findUnique({ where: { id: app.id } });
+      return { updated, businessId: app.shift.businessId };
+    });
+
+    try {
+      this.realtime.emitShiftUpdate(shiftId, 'roster_changed', {
+        applicationId: result.updated?.id,
+        status: 'WITHDRAWN',
+      });
+      this.realtime.emitBusinessEvent(result.businessId, 'application_withdrawn', {
+        shiftId,
+        workerName: worker.fullName,
+      });
+    } catch {
+      // Ignore realtime errors
+    }
+
+    return result.updated;
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/report')
+  async reportShift(
+    @CurrentUser() user: AuthUser,
+    @Param('id') shiftId: string,
+    @Body() body: { reasonCategory: string; details?: string },
+  ) {
+    const reasonCategory = (body?.reasonCategory || '').trim();
+    if (!reasonCategory) {
+      throw new BadRequestException('reasonCategory is required');
+    }
+
+    const shift = await this.prisma.shift.findUnique({ where: { id: shiftId } });
+    if (!shift) throw new NotFoundException('Shift not found');
+
+    const existingOpen = await this.prisma.shiftReport.findFirst({
+      where: {
+        shiftId,
+        reporterUserId: user.userId,
+        status: 'OPEN',
       },
     });
-
-    if (becomingConfirmed && !wasConfirmed) {
-      const nextFilled = shift.filledHeadcount + 1;
-      await this.prisma.shift.update({
-        where: { id: shiftId },
-        data: {
-          filledHeadcount: nextFilled,
-          status: nextFilled >= shift.requiredHeadcount ? 'FILLED' : 'OPEN',
-        },
-      });
+    if (existingOpen) {
+      throw new ConflictException('You already have an open report for this listing');
     }
 
-    await this.adapters.notifyUser(
-      app.worker.userId,
-      'PUSH',
-      `Shift Application ${body.decision}`,
-      `Your application for "${shift.title}" is now ${body.decision}.`,
-      { shiftId, applicationId: appId },
-    );
-
-    this.realtime.emitShiftUpdate(shiftId, 'roster_changed', { applicationId: appId, status: body.decision });
-    this.realtime.emitWorkerEvent(app.worker.id, 'application_decision', { shiftId, status: body.decision });
-
-    return updated;
+    return this.prisma.shiftReport.create({
+      data: {
+        shiftId,
+        reporterUserId: user.userId,
+        reasonCategory,
+        details: (body?.details || '').trim(),
+        status: 'OPEN',
+      },
+    });
   }
 
   @UseGuards(JwtAuthGuard)
@@ -484,14 +1123,20 @@ export class ShiftsController {
       where: { shiftId_workerId: { shiftId, workerId: worker.id } },
     });
     if (!app) throw new NotFoundException('Application not found');
-    if (!['SHORTLISTED', 'CONFIRMED', 'STANDBY', 'EN_ROUTE'].includes(app.status)) {
+    if (!['CONFIRMED', 'EN_ROUTE'].includes(app.status)) {
       throw new BadRequestException(`Cannot lock in from status ${app.status}`);
     }
 
-    const nextStatus = body.enRoute ? 'EN_ROUTE' : 'CONFIRMED';
-    const updated = await this.prisma.shiftApplication.update({
-      where: { id: app.id },
-      data: { status: nextStatus, lockInConfirmedAt: app.lockInConfirmedAt || new Date() },
+    const nextStatus = body?.enRoute ? 'EN_ROUTE' : 'CONFIRMED';
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.shiftApplication.updateMany({
+        where: { id: app.id, status: { in: ['CONFIRMED', 'EN_ROUTE'] } },
+        data: { status: nextStatus, lockInConfirmedAt: app.lockInConfirmedAt || new Date() },
+      });
+      if (claimed.count === 0) {
+        throw new BadRequestException(`Cannot lock in from status ${app.status}`);
+      }
+      return tx.shiftApplication.findUnique({ where: { id: app.id } });
     });
 
     this.realtime.emitShiftUpdate(shiftId, 'roster_changed', { applicationId: app.id, status: nextStatus });
@@ -530,17 +1175,18 @@ export class ShiftsController {
 
     await Promise.all(
       Array.from(notifiedUserIds).map((uid) =>
-        this.adapters.notifyUser(
-          uid,
-          'WHATSAPP',
-          'Urgent Backup Shift Available!',
-          `${biz.companyName} needs immediate backup for "${shift.title}" at ₹${shift.payRate}/hr.`,
-          { shiftId, urgentBackup: true },
-        ),
+        this.adapters
+          .notifyUser(
+            uid,
+            'WHATSAPP',
+            'Urgent Backup Shift Available!',
+            `${biz.companyName} needs immediate backup for "${shift.title}" at ₹${shift.payRate}/hr.`,
+            { shiftId, urgentBackup: true },
+          )
+          .catch(() => undefined),
       ),
     );
 
-    // Reopen slot for instant replacement
     await this.prisma.shift.update({
       where: { id: shiftId },
       data: { status: 'OPEN', instantBook: true },

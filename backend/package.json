@@ -8,9 +8,11 @@
     "start": "node dist/src/main",
     "start:dev": "nest start --watch",
     "prisma:generate": "prisma generate",
+    "prisma:generate:postgres": "prisma generate --schema=prisma/schema.postgres.prisma",
     "prisma:push": "prisma db push",
+    "prisma:migrate:deploy": "prisma migrate deploy --schema=prisma/schema.postgres.prisma",
     "seed": "ts-node prisma/seed.ts",
-    "test": "jest --runInBand",
+    "test": "jest --config ./jest.config.js --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand"
   },
   "dependencies": {

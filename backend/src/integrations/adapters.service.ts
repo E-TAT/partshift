@@ -1,5 +1,10 @@
 import * as crypto from 'crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { v4 as uuid } from 'uuid';
 
@@ -10,8 +15,18 @@ export class AdaptersService {
 
   constructor(private prisma: PrismaService) {}
 
+  private isPlaceholder(val?: string | null): boolean {
+    if (!val) return true;
+    const trimmed = val.trim();
+    if (!trimmed) return true;
+    return /replace_with|<[^>]+>|change_me|your-/i.test(trimmed);
+  }
+
   isLiveGateway(): boolean {
-    return Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+    return (
+      !this.isPlaceholder(process.env.RAZORPAY_KEY_ID) &&
+      !this.isPlaceholder(process.env.RAZORPAY_KEY_SECRET)
+    );
   }
 
   getGatewayKeyId(): string {
@@ -66,11 +81,17 @@ export class AdaptersService {
   }
 
   private hasLiveWhatsAppCreds(): boolean {
-    return Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
+    return (
+      !this.isPlaceholder(process.env.WHATSAPP_ACCESS_TOKEN) &&
+      !this.isPlaceholder(process.env.WHATSAPP_PHONE_NUMBER_ID)
+    );
   }
 
   private hasLiveMsg91Creds(): boolean {
-    return Boolean(process.env.MSG91_AUTH_KEY && process.env.MSG91_TEMPLATE_ID);
+    return (
+      !this.isPlaceholder(process.env.MSG91_AUTH_KEY) &&
+      !this.isPlaceholder(process.env.MSG91_TEMPLATE_ID)
+    );
   }
 
   private hasFirebaseCreds(): boolean {
@@ -301,25 +322,67 @@ export class AdaptersService {
     otp: string,
   ): Promise<{ dispatched: boolean; channel: string; devOtp?: string; providerMessageId?: string }> {
     const provider = (process.env.OTP_PROVIDER || 'sandbox').trim().toLowerCase();
-    const isLiveOtp = process.env.OTP_MODE === 'live';
+    const isProd = process.env.NODE_ENV === 'production';
+    const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
 
-    if (isLiveOtp && provider === 'whatsapp_cloud' && this.hasLiveWhatsAppCreds()) {
-      try {
-        return await this.dispatchWhatsAppOtp(phone, otp);
-      } catch (err) {
-        this.logger.warn(`WhatsApp Cloud OTP failed, checking fallback: ${(err as Error).message}`);
-        if (this.hasLiveMsg91Creds()) {
-          return await this.dispatchMsg91Otp(phone, otp);
+    if (isLiveOtp) {
+      if (provider === 'whatsapp_cloud') {
+        if (!this.hasLiveWhatsAppCreds()) {
+          throw new ServiceUnavailableException({
+            statusCode: 503,
+            code: 'OTP_PROVIDER_UNAVAILABLE',
+            message: 'WhatsApp Cloud OTP credentials are missing or incomplete',
+          });
         }
-        throw err;
+        try {
+          return await this.dispatchWhatsAppOtp(phone, otp);
+        } catch (err) {
+          this.logger.warn(`WhatsApp Cloud OTP failed, checking fallback: ${(err as Error).message}`);
+          if (this.hasLiveMsg91Creds()) {
+            try {
+              return await this.dispatchMsg91Otp(phone, otp);
+            } catch (fallbackErr) {
+              this.logger.warn(`MSG91 fallback OTP failed: ${(fallbackErr as Error).message}`);
+            }
+          }
+          throw new ServiceUnavailableException({
+            statusCode: 503,
+            code: 'OTP_PROVIDER_UNAVAILABLE',
+            message: 'OTP delivery provider is temporarily unavailable',
+          });
+        }
       }
+
+      if (provider === 'msg91') {
+        if (!this.hasLiveMsg91Creds()) {
+          throw new ServiceUnavailableException({
+            statusCode: 503,
+            code: 'OTP_PROVIDER_UNAVAILABLE',
+            message: 'MSG91 OTP credentials are missing or incomplete',
+          });
+        }
+        try {
+          return await this.dispatchMsg91Otp(phone, otp);
+        } catch (err) {
+          this.logger.warn(`MSG91 OTP failed: ${(err as Error).message}`);
+          throw new ServiceUnavailableException({
+            statusCode: 503,
+            code: 'OTP_PROVIDER_UNAVAILABLE',
+            message: 'OTP delivery provider is temporarily unavailable',
+          });
+        }
+      }
+
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: 'OTP_PROVIDER_UNAVAILABLE',
+        message: 'Live OTP provider is not configured',
+      });
     }
 
-    if (isLiveOtp && provider === 'msg91' && this.hasLiveMsg91Creds()) {
-      return await this.dispatchMsg91Otp(phone, otp);
+    if (process.env.NODE_ENV !== 'test') {
+      console.log(`[OTP-SANDBOX] To=${phone} OTP=${otp}`);
     }
-
-    console.log(`[OTP-SANDBOX] To=${phone} OTP=${otp}`);
     return { dispatched: true, channel: 'SANDBOX_SMS', devOtp: otp };
   }
 
@@ -439,6 +502,144 @@ export class AdaptersService {
     };
   }
 
+  async verifyRazorpayPaymentCapture(
+    orderId: string,
+    paymentId: string,
+    expectedAmountPaise: number,
+  ): Promise<{ captured: boolean; status: string; amount: number; orderId: string }> {
+    const auth = Buffer.from(`${this.getGatewayKeyId()}:${this.getGatewayKeySecret()}`).toString('base64');
+    const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Basic ${auth}`,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new BadRequestException(`Razorpay payment verification failed (${res.status}): ${errText}`);
+    }
+    const payment = (await res.json()) as {
+      id?: string;
+      status?: string;
+      order_id?: string;
+      amount?: number;
+    };
+    if (payment.status !== 'captured') {
+      throw new BadRequestException(`Razorpay payment is not captured (status=${payment.status || 'unknown'})`);
+    }
+    if (payment.order_id !== orderId) {
+      throw new BadRequestException('Razorpay payment order_id mismatch');
+    }
+    if (Number(payment.amount) !== expectedAmountPaise) {
+      throw new BadRequestException('Razorpay payment amount mismatch');
+    }
+    return {
+      captured: true,
+      status: payment.status,
+      amount: Number(payment.amount),
+      orderId: payment.order_id,
+    };
+  }
+
+  async createSingleRouteTransfer(params: {
+    gatewayPaymentId: string;
+    workerUserId: string;
+    workerId?: string;
+    applicationId?: string;
+    upiVpa: string | null;
+    razorpayAccountId?: string | null;
+    amount: number;
+    invoiceNumber: string;
+  }): Promise<{
+    provider: string;
+    providerTransferId: string | null;
+    utr: string | null;
+    status: 'PENDING' | 'PROCESSED' | 'FAILED';
+    failureReason: string | null;
+  }> {
+    if (this.isLiveGateway()) {
+      if (!params.razorpayAccountId) {
+        return {
+          provider: 'razorpay_route',
+          providerTransferId: null,
+          utr: null,
+          status: 'FAILED',
+          failureReason: 'Worker Razorpay Route linked account is not configured',
+        };
+      }
+      try {
+        const auth = Buffer.from(`${this.getGatewayKeyId()}:${this.getGatewayKeySecret()}`).toString('base64');
+        const res = await fetch(
+          `https://api.razorpay.com/v1/payments/${encodeURIComponent(params.gatewayPaymentId)}/transfers`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Basic ${auth}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              transfers: [
+                {
+                  account: params.razorpayAccountId,
+                  amount: Math.round(params.amount * 100),
+                  currency: 'INR',
+                  notes: {
+                    applicationId: params.applicationId || '',
+                    workerId: params.workerId || '',
+                    invoiceNumber: params.invoiceNumber,
+                  },
+                },
+              ],
+            }),
+            signal: AbortSignal.timeout(8000),
+          },
+        );
+        if (!res.ok) {
+          const errText = await res.text();
+          return {
+            provider: 'razorpay_route',
+            providerTransferId: null,
+            utr: null,
+            status: 'FAILED',
+            failureReason: `Razorpay Route transfer failed (${res.status}): ${errText.slice(0, 220)}`,
+          };
+        }
+        const payload = (await res.json()) as {
+          items?: Array<{ id?: string; settlement_utr?: string | null }>;
+        };
+        const trf = payload.items?.[0];
+        return {
+          provider: 'razorpay_route',
+          providerTransferId: trf?.id || null,
+          utr: trf?.settlement_utr || null,
+          status: trf?.settlement_utr ? 'PROCESSED' : 'PENDING',
+          failureReason: null,
+        };
+      } catch (err) {
+        return {
+          provider: 'razorpay_route',
+          providerTransferId: null,
+          utr: null,
+          status: 'FAILED',
+          failureReason: (err as Error).message || 'Razorpay Route transfer request failed',
+        };
+      }
+    }
+
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException('Razorpay Route live credentials required in production');
+    }
+
+    return {
+      provider: process.env.PAYMENT_PROVIDER || 'razorpay_sandbox',
+      providerTransferId: `trf_rzp_${uuid().replace(/-/g, '').slice(0, 14)}`,
+      utr: `UTRPS${Date.now().toString().slice(-6)}${Math.floor(1000 + Math.random() * 9000)}`,
+      status: 'PROCESSED',
+      failureReason: null,
+    };
+  }
+
   async executeSplitSettlement(params: {
     shiftId: string;
     totalAmount: number;
@@ -448,11 +649,20 @@ export class AdaptersService {
     gatewayOrderId?: string;
     gatewayPaymentId?: string;
     invoiceNumber?: string;
-    workerTransfers: Array<{ workerUserId: string; workerId?: string; applicationId?: string; upiVpa: string | null; amount: number }>;
+    workerTransfers: Array<{
+      workerUserId: string;
+      workerId?: string;
+      applicationId?: string;
+      upiVpa: string | null;
+      razorpayAccountId?: string | null;
+      amount: number;
+    }>;
   }) {
     const orderId = params.gatewayOrderId || `order_rzp_${uuid().replace(/-/g, '').slice(0, 14)}`;
     const paymentId = params.gatewayPaymentId || `pay_rzp_${uuid().replace(/-/g, '').slice(0, 14)}`;
-    const splitRef = `split_rzp_${uuid().replace(/-/g, '').slice(0, 14)}`;
+    const splitRef = this.isLiveGateway()
+      ? `route_${paymentId}`
+      : `split_rzp_${uuid().replace(/-/g, '').slice(0, 14)}`;
     const invoiceNumber =
       params.invoiceNumber ||
       `PS-INV-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -460,17 +670,32 @@ export class AdaptersService {
       ? 'razorpay_route'
       : process.env.PAYMENT_PROVIDER || 'razorpay_sandbox';
 
-    const transfers = params.workerTransfers.map((w) => ({
-      workerUserId: w.workerUserId,
-      workerId: w.workerId,
-      applicationId: w.applicationId,
-      upiVpa: w.upiVpa,
-      amount: w.amount,
-      provider,
-      providerTransferId: `trf_rzp_${uuid().replace(/-/g, '').slice(0, 14)}`,
-      utr: `UTRPS${Date.now().toString().slice(-6)}${Math.floor(1000 + Math.random() * 9000)}`,
-      status: 'PROCESSED' as const,
-    }));
+    const transfers = await Promise.all(
+      params.workerTransfers.map(async (w) => {
+        const res = await this.createSingleRouteTransfer({
+          gatewayPaymentId: paymentId,
+          workerUserId: w.workerUserId,
+          workerId: w.workerId,
+          applicationId: w.applicationId,
+          upiVpa: w.upiVpa,
+          razorpayAccountId: w.razorpayAccountId,
+          amount: w.amount,
+          invoiceNumber,
+        });
+        return {
+          workerUserId: w.workerUserId,
+          workerId: w.workerId,
+          applicationId: w.applicationId,
+          upiVpa: w.upiVpa,
+          amount: w.amount,
+          provider: res.provider,
+          providerTransferId: res.providerTransferId,
+          utr: res.utr,
+          status: res.status,
+          failureReason: res.failureReason,
+        };
+      }),
+    );
 
     return {
       gatewayOrderId: orderId,

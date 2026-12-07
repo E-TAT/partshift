@@ -3,16 +3,19 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
+  HttpException,
+  HttpStatus,
   Param,
   Post,
   Req,
   Res,
-  UnauthorizedException,
   UseGuards,
+  UnauthorizedException,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
-import { Request, Response } from 'express';
+import { CookieOptions, Request, Response } from 'express';
 import * as jwt from 'jsonwebtoken';
 import { v4 as uuid } from 'uuid';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -24,6 +27,7 @@ import {
   JwtAuthGuard,
 } from '../../common/auth.guard';
 import { AdaptersService } from '../../integrations/adapters.service';
+import { AccountDeletionService, maskPhoneNumber } from './account-deletion.service';
 
 const ACCESS_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
 const REFRESH_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -32,27 +36,47 @@ function hashRefreshToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function setAuthCookies(res: Response, accessToken: string, refreshToken: string) {
+function getCookieBaseOptions(): CookieOptions {
   const isProd = process.env.NODE_ENV === 'production';
-  res.cookie('ps_access', accessToken, {
+  const rawSameSite = (process.env.COOKIE_SAME_SITE || '').trim().toLowerCase();
+  const sameSite: 'lax' | 'none' =
+    rawSameSite === 'none' || (isProd && rawSameSite !== 'lax' && Boolean(process.env.COOKIE_DOMAIN))
+      ? 'none'
+      : 'lax';
+  const domain = process.env.COOKIE_DOMAIN?.trim() || undefined;
+  return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: isProd,
+    sameSite,
+    secure: isProd || sameSite === 'none',
     path: '/',
+    ...(domain ? { domain } : {}),
+  };
+}
+
+function setAuthCookies(res: Response, accessToken: string, refreshToken: string) {
+  const base = getCookieBaseOptions();
+  res.cookie('ps_access', accessToken, {
+    ...base,
     maxAge: ACCESS_MAX_AGE_MS,
   });
   res.cookie('ps_refresh', refreshToken, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: isProd,
-    path: '/',
+    ...base,
     maxAge: REFRESH_MAX_AGE_MS,
   });
 }
 
 function clearAuthCookies(res: Response) {
-  res.clearCookie('ps_access', { path: '/' });
-  res.clearCookie('ps_refresh', { path: '/' });
+  const base = getCookieBaseOptions();
+  res.clearCookie('ps_access', base);
+  res.clearCookie('ps_refresh', base);
+}
+
+function isAdminProvisionedPhone(phone: string): boolean {
+  const raw = (process.env.ADMIN_PROVISIONED_PHONES || '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return raw.includes(phone);
 }
 
 @Controller('auth')
@@ -60,7 +84,35 @@ export class AuthController {
   constructor(
     private prisma: PrismaService,
     private adapters: AdaptersService,
+    private accountDeletion: AccountDeletionService,
   ) {}
+
+  private async assertRoleAndAdminEligibility(
+    phone: string,
+    requestedRole?: 'WORKER' | 'BUSINESS' | 'ADMIN',
+  ) {
+    const existingUser = await this.prisma.user.findUnique({
+      where: { phone },
+      include: { workerProfile: true, businessProfile: true },
+    });
+
+    if (requestedRole && existingUser && existingUser.role !== requestedRole) {
+      throw new ForbiddenException(
+        `This phone number is registered as ${existingUser.role}. Please sign in with the matching portal.`,
+      );
+    }
+
+    if (requestedRole === 'ADMIN') {
+      const allowed = existingUser?.role === 'ADMIN' || isAdminProvisionedPhone(phone);
+      if (!allowed) {
+        throw new ForbiddenException(
+          'Admin access is restricted to provisioned administrator accounts.',
+        );
+      }
+    }
+
+    return existingUser;
+  }
 
   @Post('otp/send')
   async sendOtp(@Body() body: { phone: string; role?: 'WORKER' | 'BUSINESS' | 'ADMIN' }) {
@@ -69,13 +121,40 @@ export class AuthController {
       throw new BadRequestException('Valid phone number is required');
     }
 
-    const useFixedOtp = process.env.OTP_MODE !== 'live';
-    const otp =
-      useFixedOtp && process.env.NODE_ENV === 'test'
-        ? '123456'
-        : useFixedOtp
-          ? '123456'
-          : String(Math.floor(100000 + Math.random() * 900000));
+    await this.assertRoleAndAdminEligibility(phone, body.role);
+
+    const cooldownSec = Math.max(0, Number(process.env.OTP_RESEND_COOLDOWN_SEC ?? 30));
+    if (cooldownSec > 0) {
+      const latest = await this.prisma.otpCode.findFirst({
+        where: { phone, consumed: false },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (latest) {
+        const elapsedSec = (Date.now() - latest.createdAt.getTime()) / 1000;
+        if (elapsedSec < cooldownSec) {
+          const retryAfterSeconds = Math.max(1, Math.ceil(cooldownSec - elapsedSec));
+          throw new HttpException(
+            {
+              statusCode: 429,
+              code: 'OTP_RESEND_COOLDOWN',
+              message: `Please wait ${retryAfterSeconds}s before requesting another OTP`,
+              retryAfterSeconds,
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+      }
+    }
+
+    const isProd = process.env.NODE_ENV === 'production';
+    const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
+    const isSandbox = !isLiveOtp;
+    const otp = isSandbox
+      ? '123456'
+      : String(Math.floor(100000 + Math.random() * 900000));
+    const maxAttempts = Math.max(1, Number(process.env.OTP_MAX_ATTEMPTS ?? 5));
+
+    const dispatch = await this.adapters.sendOtp(phone, otp);
 
     await this.prisma.otpCode.updateMany({
       where: { phone, consumed: false },
@@ -87,16 +166,21 @@ export class AuthController {
         phone,
         code: otp,
         role: body.role || null,
+        channel: dispatch.channel,
+        attempts: 0,
+        maxAttempts,
         expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       },
     });
 
-    const dispatch = await this.adapters.sendOtp(phone, otp);
     return {
       ok: true,
       phone,
+      maskedDestination: maskPhoneNumber(phone),
+      channel: dispatch.channel,
       expiresInSeconds: 600,
-      ...(useFixedOtp ? { devOtp: dispatch.devOtp } : {}),
+      resendAfterSeconds: cooldownSec,
+      ...(isSandbox && dispatch.devOtp ? { devOtp: dispatch.devOtp } : {}),
     };
   }
 
@@ -119,35 +203,143 @@ export class AuthController {
       throw new BadRequestException('phone and otp are required');
     }
 
-    const otpRecord = await this.prisma.otpCode.findFirst({
+    let user = await this.assertRoleAndAdminEligibility(phone, body.role);
+
+    const isProd = process.env.NODE_ENV === 'production';
+    const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
+    const allowFixedBypass = !isLiveOtp && otp === '123456';
+
+    const latestOtp = await this.prisma.otpCode.findFirst({
       where: {
         phone,
-        code: otp,
-        consumed: false,
         expiresAt: { gt: new Date() },
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    const allowFixedBypass = process.env.OTP_MODE !== 'live' && otp === '123456';
-    if (!otpRecord && !allowFixedBypass) {
-      throw new BadRequestException('Invalid or expired OTP');
-    }
+    if (!allowFixedBypass) {
+      if (!latestOtp) {
+        throw new BadRequestException('Invalid or expired OTP');
+      }
 
-    if (otpRecord) {
-      await this.prisma.otpCode.update({
-        where: { id: otpRecord.id },
+      if (latestOtp.attempts >= latestOtp.maxAttempts) {
+        await this.prisma.otpCode.updateMany({
+          where: { id: latestOtp.id, consumed: false },
+          data: { consumed: true },
+        });
+        throw new HttpException(
+          {
+            statusCode: 429,
+            code: 'OTP_LOCKED',
+            message: 'Too many invalid OTP attempts. Request a new code.',
+            remainingAttempts: 0,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+
+      if (latestOtp.consumed) {
+        throw new BadRequestException('Invalid or expired OTP');
+      }
+
+      if (latestOtp.code !== otp) {
+        const outcome = await this.prisma.$transaction(async (tx) => {
+          const incremented = await tx.otpCode.updateMany({
+            where: {
+              id: latestOtp.id,
+              consumed: false,
+              attempts: { lt: latestOtp.maxAttempts },
+            },
+            data: { attempts: { increment: 1 } },
+          });
+
+          const current = await tx.otpCode.findUnique({ where: { id: latestOtp.id } });
+          const attempts = current?.attempts ?? latestOtp.maxAttempts;
+          const maxAttempts = current?.maxAttempts ?? latestOtp.maxAttempts;
+
+          if (incremented.count === 0) {
+            if (!current || attempts >= maxAttempts) {
+              if (current && !current.consumed) {
+                await tx.otpCode.updateMany({
+                  where: { id: latestOtp.id, consumed: false },
+                  data: { consumed: true },
+                });
+              }
+              return { locked: true, expiredOrConsumed: false, attempts, maxAttempts };
+            }
+            return { locked: false, expiredOrConsumed: true, attempts, maxAttempts };
+          }
+
+          if (attempts >= maxAttempts) {
+            await tx.otpCode.updateMany({
+              where: { id: latestOtp.id, consumed: false },
+              data: { consumed: true },
+            });
+            return { locked: true, expiredOrConsumed: false, attempts, maxAttempts };
+          }
+
+          return { locked: false, expiredOrConsumed: false, attempts, maxAttempts };
+        });
+
+        if (outcome.expiredOrConsumed) {
+          throw new BadRequestException('Invalid or expired OTP');
+        }
+        if (outcome.locked) {
+          throw new HttpException(
+            {
+              statusCode: 429,
+              code: 'OTP_LOCKED',
+              message: 'Too many invalid OTP attempts. Request a new code.',
+              remainingAttempts: 0,
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+        throw new BadRequestException({
+          statusCode: 400,
+          message: 'Invalid OTP',
+          remainingAttempts: Math.max(0, outcome.maxAttempts - outcome.attempts),
+        });
+      }
+
+      const claimed = await this.prisma.otpCode.updateMany({
+        where: {
+          id: latestOtp.id,
+          consumed: false,
+          attempts: { lt: latestOtp.maxAttempts },
+          expiresAt: { gt: new Date() },
+        },
+        data: { consumed: true },
+      });
+      if (claimed.count === 0) {
+        const refreshedOtp = await this.prisma.otpCode.findUnique({ where: { id: latestOtp.id } });
+        if (refreshedOtp && refreshedOtp.attempts >= refreshedOtp.maxAttempts) {
+          throw new HttpException(
+            {
+              statusCode: 429,
+              code: 'OTP_LOCKED',
+              message: 'Too many invalid OTP attempts. Request a new code.',
+              remainingAttempts: 0,
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+        throw new BadRequestException('OTP has already been used or expired');
+      }
+    } else if (latestOtp && !latestOtp.consumed) {
+      await this.prisma.otpCode.updateMany({
+        where: { id: latestOtp.id, consumed: false },
         data: { consumed: true },
       });
     }
 
-    let user = await this.prisma.user.findUnique({
-      where: { phone },
-      include: { workerProfile: true, businessProfile: true },
-    });
-
     if (!user) {
       const role = body.role || 'WORKER';
+      if (role === 'ADMIN' && !isAdminProvisionedPhone(phone)) {
+        throw new ForbiddenException(
+          'Admin access is restricted to provisioned administrator accounts.',
+        );
+      }
       user = await this.prisma.user.create({
         data: {
           phone,
@@ -178,7 +370,7 @@ export class AuthController {
     }
 
     if (user.status === 'BANNED' || user.status === 'SUSPENDED') {
-      throw new BadRequestException(`Account is ${user.status.toLowerCase()}`);
+      throw new ForbiddenException(`Account is ${user.status.toLowerCase()}`);
     }
 
     const sessionId = uuid();
@@ -287,20 +479,31 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const rawRefresh = body?.refreshToken || (req.cookies?.ps_refresh as string | undefined);
+    const authHeader = req.headers['authorization'];
     const rawAccess =
-      (req.headers['authorization']?.startsWith('Bearer ')
-        ? req.headers['authorization'].slice(7).trim()
+      (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
         : undefined) || (req.cookies?.ps_access as string | undefined);
 
     if (rawRefresh) {
       await this.prisma.session
         .deleteMany({ where: { refreshToken: hashRefreshToken(rawRefresh) } })
         .catch(() => undefined);
+    }
+
+    const reqSessionId = (req as Request & { user?: AuthUser }).user?.sessionId;
+    if (reqSessionId) {
+      await this.prisma.session
+        .deleteMany({ where: { id: reqSessionId } })
+        .catch(() => undefined);
     } else if (rawAccess) {
       try {
-        const decoded = jwt.verify(rawAccess, JWT_SECRET) as AuthUser;
-        if (decoded.sessionId) {
-          await this.prisma.session.deleteMany({ where: { id: decoded.sessionId } });
+        const decoded = jwt.verify(rawAccess, JWT_SECRET) as AuthUser & { jti?: string };
+        const sessionId = decoded.sessionId || decoded.jti;
+        if (sessionId) {
+          await this.prisma.session
+            .deleteMany({ where: { id: sessionId } })
+            .catch(() => undefined);
         }
       } catch {
         // Ignore invalid token on logout
@@ -349,5 +552,23 @@ export class AuthController {
       include: { workerProfile: true, businessProfile: { include: { venues: true } } },
     });
     return { ...user, currentSessionId: auth.sessionId };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('account-deletion')
+  async requestAccountDeletion(
+    @CurrentUser() auth: AuthUser,
+    @Body() body: { reason?: string },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.accountDeletion.requestDeletion({
+      userId: auth.userId,
+      phone: auth.phone,
+      role: auth.role,
+      source: 'IN_APP',
+      reason: body?.reason,
+    });
+    clearAuthCookies(res);
+    return result;
   }
 }
