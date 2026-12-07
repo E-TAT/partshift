@@ -20,7 +20,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U partshift -d partshift_ci"
+          --health-cmd="pg_isready -h 127.0.0.1 -U partshift -d partshift_ci"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
@@ -49,12 +49,20 @@ jobs:
       - name: Validate PostgreSQL Prisma schema & generate client
         working-directory: backend
         env:
-          DATABASE_URL: postgresql://partshift:partshift_ci_password@localhost:5432/partshift_ci
+          DATABASE_URL: postgresql://partshift:partshift_ci_password@127.0.0.1:5432/partshift_ci
         run: |
+          echo "::group::Validate SQLite schema"
           npx prisma validate
+          echo "::endgroup::"
+          echo "::group::Validate PostgreSQL schema"
           npx prisma validate --schema=prisma/schema.postgres.prisma
+          echo "::endgroup::"
+          echo "::group::Deploy PostgreSQL migrations"
           npx prisma migrate deploy --schema=prisma/schema.postgres.prisma
+          echo "::endgroup::"
+          echo "::group::Generate Prisma client"
           npx prisma generate
+          echo "::endgroup::"
 
       - name: Build backend
         working-directory: backend
@@ -68,7 +76,7 @@ jobs:
         working-directory: backend
         env:
           NODE_ENV: test
-          REDIS_URL: redis://localhost:6379
+          REDIS_URL: redis://127.0.0.1:6379
         run: |
           npx prisma db push
           npm run seed
