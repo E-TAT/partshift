@@ -72,15 +72,37 @@ jobs:
         working-directory: backend
         run: npm test
 
-      - name: Push SQLite test schema, seed & run E2E suite
+      - name: Push SQLite test schema & seed
+        working-directory: backend
+        env:
+          NODE_ENV: test
+        run: |
+          npx prisma db push
+          npm run seed
+
+      - name: Run backend E2E suite
         working-directory: backend
         env:
           NODE_ENV: test
           REDIS_URL: redis://127.0.0.1:6379
         run: |
-          npx prisma db push
-          npm run seed
-          npm run test:e2e
+          set +e
+          npx jest --config ./test/jest-e2e.json --runInBand --json --outputFile=/tmp/e2e-results.json
+          RC=$?
+          if [ $RC -ne 0 ] && [ -f /tmp/e2e-results.json ]; then
+            node -e '
+              const r = require("/tmp/e2e-results.json");
+              for (const s of (r.testResults || [])) {
+                if (s.status !== "passed") {
+                  console.log("::error::Suite failed: " + s.name + " :: " + (s.message || "").slice(0, 600).replace(/\n/g, " | "));
+                  for (const a of (s.assertionResults || []).filter(x => x.status === "failed")) {
+                    console.log("::error::Test failed: " + a.fullName + " :: " + (a.failureMessages || []).join(" | ").slice(0, 800).replace(/\n/g, " | "));
+                  }
+                }
+              }
+            '
+          fi
+          exit $RC
 
   ai-service:
     name: AI Service Pytest

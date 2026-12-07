@@ -164,15 +164,19 @@ describe('PartShift Security, Integrity & Feature Gate E2E (PS-01..PS-19)', () =
 
     // Live mode without creds returns 503 and never devOtp
     const prevOtpMode = process.env.OTP_MODE;
-    process.env.OTP_MODE = 'live';
-    await prisma.otpCode.deleteMany({ where: { phone: testPhone } });
-    const liveErr = await request(app.getHttpServer())
-      .post('/api/v1/auth/otp/send')
-      .send({ phone: testPhone, role: 'WORKER' })
-      .expect(503);
-    expect(liveErr.body.code).toBe('OTP_PROVIDER_UNAVAILABLE');
-    expect(liveErr.body.devOtp).toBeUndefined();
-    process.env.OTP_MODE = prevOtpMode;
+    try {
+      process.env.OTP_MODE = 'live';
+      await prisma.otpCode.deleteMany({ where: { phone: testPhone } });
+      const liveErr = await request(app.getHttpServer())
+        .post('/api/v1/auth/otp/send')
+        .send({ phone: testPhone, role: 'WORKER' })
+        .expect(503);
+      expect(liveErr.body.code).toBe('OTP_PROVIDER_UNAVAILABLE');
+      expect(liveErr.body.devOtp).toBeUndefined();
+    } finally {
+      if (prevOtpMode === undefined) delete process.env.OTP_MODE;
+      else process.env.OTP_MODE = prevOtpMode;
+    }
 
     // Register as WORKER, then verify BUSINESS role mismatch returns 403
     await request(app.getHttpServer())
@@ -312,52 +316,57 @@ describe('PartShift Security, Integrity & Feature Gate E2E (PS-01..PS-19)', () =
     // PS-19: AI outage puts shift into MODERATION_PENDING + UNAVAILABLE_RETRY, excluded from feed, recoverable via retry-moderation
     const prevAiUrl = process.env.AI_SERVICE_URL;
     const prevFallback = process.env.MODERATION_FALLBACK_MODE;
-    process.env.AI_SERVICE_URL = 'http://127.0.0.1:59999';
-    process.env.MODERATION_FALLBACK_MODE = 'queue';
+    let queuedShiftId = '';
+    try {
+      process.env.AI_SERVICE_URL = 'http://127.0.0.1:59999';
+      process.env.MODERATION_FALLBACK_MODE = 'queue';
 
-    const queuedRes = await request(app.getHttpServer())
-      .post('/api/v1/shifts')
-      .set('Authorization', `Bearer ${biz1Token}`)
-      .send({
-        venueId: biz1VenueId,
-        title: 'Queued Outage Moderation Shift',
-        roleName: 'Catering Helper',
-        description: 'Clean hospitality shift during AI service outage.',
-        requiredHeadcount: 2,
-        startAt: startFuture,
-        endAt: endFuture,
-        payRate: 210,
-      })
-      .expect(201);
-    const queuedShiftId = queuedRes.body.shift.id;
-    createdShiftIds.push(queuedShiftId);
-    expect(queuedRes.body.shift.status).toBe('MODERATION_PENDING');
-    expect(queuedRes.body.shift.moderationStatus).toBe('UNAVAILABLE_RETRY');
+      const queuedRes = await request(app.getHttpServer())
+        .post('/api/v1/shifts')
+        .set('Authorization', `Bearer ${biz1Token}`)
+        .send({
+          venueId: biz1VenueId,
+          title: 'Queued Outage Moderation Shift',
+          roleName: 'Catering Helper',
+          description: 'Clean hospitality shift during AI service outage.',
+          requiredHeadcount: 2,
+          startAt: startFuture,
+          endAt: endFuture,
+          payRate: 210,
+        })
+        .expect(201);
+      queuedShiftId = queuedRes.body.shift.id;
+      createdShiftIds.push(queuedShiftId);
+      expect(queuedRes.body.shift.status).toBe('MODERATION_PENDING');
+      expect(queuedRes.body.shift.moderationStatus).toBe('UNAVAILABLE_RETRY');
 
-    // Excluded from worker discovery feed
-    const feedRes = await request(app.getHttpServer())
-      .get('/api/v1/shifts/feed?lat=12.9352&lng=77.6245&radiusKm=15')
-      .set('Authorization', `Bearer ${worker1Token}`)
-      .expect(200);
-    expect(feedRes.body.some((s: any) => s.id === queuedShiftId)).toBe(false);
+      // Excluded from worker discovery feed
+      const feedRes = await request(app.getHttpServer())
+        .get('/api/v1/shifts/feed?lat=12.9352&lng=77.6245&radiusKm=15')
+        .set('Authorization', `Bearer ${worker1Token}`)
+        .expect(200);
+      expect(feedRes.body.some((s: any) => s.id === queuedShiftId)).toBe(false);
 
-    // Retry moderation once fallback mode is restored
-    process.env.MODERATION_FALLBACK_MODE = 'local_regex';
-    const retryMod = await request(app.getHttpServer())
-      .post(`/api/v1/shifts/${queuedShiftId}/retry-moderation`)
-      .set('Authorization', `Bearer ${biz1Token}`)
-      .expect(201);
-    expect(retryMod.body.shift.status).toBe('OPEN');
-    expect(retryMod.body.shift.moderationStatus).toBe('APPROVED');
+      // Retry moderation once fallback mode is restored
+      process.env.MODERATION_FALLBACK_MODE = 'local_regex';
+      const retryMod = await request(app.getHttpServer())
+        .post(`/api/v1/shifts/${queuedShiftId}/retry-moderation`)
+        .set('Authorization', `Bearer ${biz1Token}`)
+        .expect(201);
+      expect(retryMod.body.shift.status).toBe('OPEN');
+      expect(retryMod.body.shift.moderationStatus).toBe('APPROVED');
 
-    // Guarded: cannot call retry-moderation when not UNAVAILABLE_RETRY
-    await request(app.getHttpServer())
-      .post(`/api/v1/shifts/${queuedShiftId}/retry-moderation`)
-      .set('Authorization', `Bearer ${biz1Token}`)
-      .expect(400);
-
-    process.env.AI_SERVICE_URL = prevAiUrl;
-    process.env.MODERATION_FALLBACK_MODE = prevFallback;
+      // Guarded: cannot call retry-moderation when not UNAVAILABLE_RETRY
+      await request(app.getHttpServer())
+        .post(`/api/v1/shifts/${queuedShiftId}/retry-moderation`)
+        .set('Authorization', `Bearer ${biz1Token}`)
+        .expect(400);
+    } finally {
+      if (prevAiUrl === undefined) delete process.env.AI_SERVICE_URL;
+      else process.env.AI_SERVICE_URL = prevAiUrl;
+      if (prevFallback === undefined) delete process.env.MODERATION_FALLBACK_MODE;
+      else process.env.MODERATION_FALLBACK_MODE = prevFallback;
+    }
 
     // PS-19: City evidence-gated surge forecast returns INSUFFICIENT_CITY_DATA when <10 historical shifts
     const forecastRes = await request(app.getHttpServer())
