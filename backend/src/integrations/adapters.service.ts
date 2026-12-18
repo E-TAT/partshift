@@ -34,19 +34,25 @@ export class AdaptersService {
   }
 
   private getGatewayKeySecret(): string {
-    return (
-      process.env.RAZORPAY_KEY_SECRET ||
-      process.env.SANDBOX_PAYMENT_SECRET ||
-      'partshift_dev_razorpay_secret'
-    );
+    const configured = process.env.RAZORPAY_KEY_SECRET?.trim();
+    if (configured && !this.isPlaceholder(configured)) {
+      return configured;
+    }
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException('RAZORPAY_KEY_SECRET is required in production');
+    }
+    return process.env.SANDBOX_PAYMENT_SECRET || 'partshift_dev_razorpay_secret';
   }
 
   private getWebhookSecret(): string {
-    return (
-      process.env.RAZORPAY_WEBHOOK_SECRET ||
-      process.env.SANDBOX_WEBHOOK_SECRET ||
-      'partshift_dev_webhook_secret'
-    );
+    const configured = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
+    if (configured && !this.isPlaceholder(configured)) {
+      return configured;
+    }
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException('RAZORPAY_WEBHOOK_SECRET is required in production');
+    }
+    return process.env.SANDBOX_WEBHOOK_SECRET || 'partshift_dev_webhook_secret';
   }
 
   private timingSafeHmacMatch(payload: string | Buffer, signature: string, secret: string): boolean {
@@ -492,6 +498,10 @@ export class AdaptersService {
       };
     }
 
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException('Live Razorpay credentials are required in production');
+    }
+
     return {
       gatewayOrderId: `order_rzp_${uuid().replace(/-/g, '').slice(0, 14)}`,
       amountPaise,
@@ -524,12 +534,16 @@ export class AdaptersService {
       status?: string;
       order_id?: string;
       amount?: number;
+      currency?: string;
     };
     if (payment.status !== 'captured') {
       throw new BadRequestException(`Razorpay payment is not captured (status=${payment.status || 'unknown'})`);
     }
     if (payment.order_id !== orderId) {
       throw new BadRequestException('Razorpay payment order_id mismatch');
+    }
+    if (payment.currency && payment.currency.toUpperCase() !== 'INR') {
+      throw new BadRequestException(`Unsupported payment currency (${payment.currency}); expected INR`);
     }
     if (Number(payment.amount) !== expectedAmountPaise) {
       throw new BadRequestException('Razorpay payment amount mismatch');

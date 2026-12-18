@@ -5,6 +5,10 @@ import { PrismaModule } from './prisma/prisma.module';
 import { PrismaService } from './prisma/prisma.service';
 import { AuthController } from './modules/auth/auth.controller';
 import { AccountDeletionService } from './modules/auth/account-deletion.service';
+import {
+  RedisThrottlerModule,
+  RedisThrottlerStorage,
+} from './common/redis-throttler.storage';
 import { WorkersController } from './modules/workers/workers.controller';
 import { BusinessesController } from './modules/businesses/businesses.controller';
 import { ShiftsController } from './modules/shifts/shifts.controller';
@@ -62,13 +66,21 @@ export class HealthController {
 @Module({
   imports: [
     PrismaModule,
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 120,
-        skipIf: () => process.env.NODE_ENV === 'test',
-      },
-    ]),
+    RedisThrottlerModule,
+    ThrottlerModule.forRootAsync({
+      imports: [RedisThrottlerModule],
+      inject: [RedisThrottlerStorage],
+      useFactory: (storage: RedisThrottlerStorage) => ({
+        storage,
+        throttlers: [
+          {
+            ttl: 60000,
+            limit: 120,
+            skipIf: () => process.env.NODE_ENV === 'test',
+          },
+        ],
+      }),
+    }),
   ],
   controllers: [
     HealthController,

@@ -29,6 +29,7 @@ import {
 import { AdaptersService } from '../../integrations/adapters.service';
 import { AccountDeletionService, maskPhoneNumber } from './account-deletion.service';
 import { isTestingEnabled } from '../../common/testing-config';
+import { verifyAndConsumeOtp } from '../../common/otp-verify.util';
 
 const ACCESS_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
 const REFRESH_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -82,44 +83,11 @@ function isAdminProvisionedPhone(phone: string): boolean {
 
 @Controller('auth')
 export class AuthController {
-  private readonly otpVerifyLocks = new Map<string, Promise<void>>();
-
   constructor(
     private prisma: PrismaService,
     private adapters: AdaptersService,
     private accountDeletion: AccountDeletionService,
   ) {}
-
-  private async withPhoneOtpLock<T>(phone: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.otpVerifyLocks.get(phone) || Promise.resolve();
-    let release!: () => void;
-    const current = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const chained = prev.then(() => current);
-    this.otpVerifyLocks.set(phone, chained);
-    await prev;
-    try {
-      return await fn();
-    } finally {
-      release();
-      if (this.otpVerifyLocks.get(phone) === chained) {
-        this.otpVerifyLocks.delete(phone);
-      }
-    }
-  }
-
-  private throwOtpLocked(): never {
-    throw new HttpException(
-      {
-        statusCode: 429,
-        code: 'OTP_LOCKED',
-        message: 'Too many invalid OTP attempts. Request a new code.',
-        remainingAttempts: 0,
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
-    );
-  }
 
   private async assertRoleAndAdminEligibility(
     phone: string,
@@ -369,90 +337,7 @@ export class AuthController {
     const testingEnabled = isTestingEnabled();
     const allowFixedBypass = testingEnabled && !isLiveOtp && otp === '123456';
 
-    await this.withPhoneOtpLock(phone, async () => {
-      const latestOtp = await this.prisma.otpCode.findFirst({
-        where: {
-          phone,
-          expiresAt: { gt: new Date() },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-
-      if (!allowFixedBypass) {
-        if (!latestOtp) {
-          throw new BadRequestException('Invalid or expired OTP');
-        }
-
-        if (latestOtp.attempts >= latestOtp.maxAttempts) {
-          await this.prisma.otpCode.updateMany({
-            where: { id: latestOtp.id, consumed: false },
-            data: { consumed: true },
-          });
-          this.throwOtpLocked();
-        }
-
-        if (latestOtp.consumed) {
-          throw new BadRequestException('Invalid or expired OTP');
-        }
-
-        if (latestOtp.code !== otp) {
-          const incremented = await this.prisma.otpCode.updateMany({
-            where: {
-              id: latestOtp.id,
-              consumed: false,
-              attempts: { lt: latestOtp.maxAttempts },
-            },
-            data: { attempts: { increment: 1 } },
-          });
-
-          const current = await this.prisma.otpCode.findUnique({ where: { id: latestOtp.id } });
-          const attempts = current?.attempts ?? latestOtp.maxAttempts;
-          const maxAttempts = current?.maxAttempts ?? latestOtp.maxAttempts;
-
-          if (!current || attempts >= maxAttempts) {
-            if (current && !current.consumed) {
-              await this.prisma.otpCode.updateMany({
-                where: { id: latestOtp.id, consumed: false },
-                data: { consumed: true },
-              });
-            }
-            this.throwOtpLocked();
-          }
-
-          if (incremented.count === 0) {
-            throw new BadRequestException('Invalid or expired OTP');
-          }
-
-          throw new BadRequestException({
-            statusCode: 400,
-            message: 'Invalid OTP',
-            remainingAttempts: Math.max(0, maxAttempts - attempts),
-          });
-        }
-
-        const claimed = await this.prisma.otpCode.updateMany({
-          where: {
-            id: latestOtp.id,
-            consumed: false,
-            attempts: { lt: latestOtp.maxAttempts },
-            expiresAt: { gt: new Date() },
-          },
-          data: { consumed: true },
-        });
-        if (claimed.count === 0) {
-          const refreshedOtp = await this.prisma.otpCode.findUnique({ where: { id: latestOtp.id } });
-          if (refreshedOtp && refreshedOtp.attempts >= refreshedOtp.maxAttempts) {
-            this.throwOtpLocked();
-          }
-          throw new BadRequestException('OTP has already been used or expired');
-        }
-      } else if (latestOtp && !latestOtp.consumed) {
-        await this.prisma.otpCode.updateMany({
-          where: { id: latestOtp.id, consumed: false },
-          data: { consumed: true },
-        });
-      }
-    });
+    await verifyAndConsumeOtp(this.prisma, phone, otp, allowFixedBypass);
 
     const role = body.role || (user?.role as 'WORKER' | 'BUSINESS' | 'ADMIN') || 'WORKER';
     return this.issueUserSession(user, role, phone, body, req, res);
@@ -474,8 +359,14 @@ export class AuthController {
       const incomingHash = hashRefreshToken(rawRefresh);
 
       const session = decoded.sessionId
-        ? await this.prisma.session.findUnique({ where: { id: decoded.sessionId } })
-        : await this.prisma.session.findUnique({ where: { refreshToken: incomingHash } });
+        ? await this.prisma.session.findUnique({
+            where: { id: decoded.sessionId },
+            include: { user: { select: { id: true, phone: true, role: true, status: true } } },
+          })
+        : await this.prisma.session.findUnique({
+            where: { refreshToken: incomingHash },
+            include: { user: { select: { id: true, phone: true, role: true, status: true } } },
+          });
 
       if (
         !session ||
@@ -486,10 +377,16 @@ export class AuthController {
         throw new UnauthorizedException('Session expired or revoked');
       }
 
+      if (session.user.status === 'BANNED' || session.user.status === 'SUSPENDED') {
+        await this.prisma.session.deleteMany({ where: { id: session.id } }).catch(() => undefined);
+        clearAuthCookies(res);
+        throw new ForbiddenException(`Account is ${session.user.status.toLowerCase()}`);
+      }
+
       const payload: AuthUser = {
-        userId: decoded.userId,
-        phone: decoded.phone,
-        role: decoded.role,
+        userId: session.user.id,
+        phone: session.user.phone,
+        role: session.user.role as AuthUser['role'],
         sessionId: session.id,
       };
 
@@ -513,7 +410,7 @@ export class AuthController {
       };
     } catch (err) {
       clearAuthCookies(res);
-      if (err instanceof UnauthorizedException) throw err;
+      if (err instanceof UnauthorizedException || err instanceof ForbiddenException) throw err;
       throw new UnauthorizedException('Invalid refresh token');
     }
   }

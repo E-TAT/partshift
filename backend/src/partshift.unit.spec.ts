@@ -6,6 +6,7 @@ import { VaultService } from './modules/storage/vault.service';
 import { RealtimeGateway } from './realtime/realtime.gateway';
 import { JWT_SECRET } from './common/auth.guard';
 import { isTestingEnabled } from './common/testing-config';
+import { RedisThrottlerStorage } from './common/redis-throttler.storage';
 import {
   generateAttendanceToken,
   haversineDistanceMeters,
@@ -68,6 +69,7 @@ describe('PartShift Unit Tests (PS-01, PS-02, PS-03, PS-05, PS-19)', () => {
               status: 'captured',
               order_id: 'order_live_1',
               amount: 223600,
+              currency: 'INR',
             }),
           } as Response;
         }
@@ -122,6 +124,39 @@ describe('PartShift Unit Tests (PS-01, PS-02, PS-03, PS-05, PS-19)', () => {
       expect(split.transfers[1].status).toBe('FAILED');
       expect(split.transfers[1].utr).toBeNull();
       expect(split.transfers[1].failureReason).toContain('linked account');
+    });
+
+    it('rejects non-INR Razorpay captures and fails closed in production without live gateway/webhook secrets', async () => {
+      process.env.NODE_ENV = 'test';
+      process.env.RAZORPAY_KEY_ID = 'rzp_test_live_mock';
+      process.env.RAZORPAY_KEY_SECRET = 'secret_live_mock';
+      global.fetch = jest.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          id: 'pay_usd_1',
+          status: 'captured',
+          order_id: 'order_usd_1',
+          amount: 223600,
+          currency: 'USD',
+        }),
+      })) as any;
+
+      const adapters = new AdaptersService({} as any);
+      await expect(
+        adapters.verifyRazorpayPaymentCapture('order_usd_1', 'pay_usd_1', 223600),
+      ).rejects.toThrow(/currency/i);
+
+      process.env.NODE_ENV = 'production';
+      delete process.env.RAZORPAY_KEY_ID;
+      delete process.env.RAZORPAY_KEY_SECRET;
+      delete process.env.RAZORPAY_WEBHOOK_SECRET;
+
+      await expect(
+        adapters.createGatewayOrder({ shiftId: 's1', amountInr: 500, receipt: 'rcpt_1' }),
+      ).rejects.toThrow(ServiceUnavailableException);
+      expect(() => adapters.verifyWebhookSignature('{"event":"payment.captured"}', 'sig')).toThrow(
+        ServiceUnavailableException,
+      );
     });
   });
 
@@ -264,6 +299,39 @@ describe('PartShift Unit Tests (PS-01, PS-02, PS-03, PS-05, PS-19)', () => {
       process.env.NODE_ENV = 'development';
       process.env.OTP_MODE = 'live';
       expect(isTestingEnabled()).toBe(false);
+    });
+  });
+
+  describe('RedisThrottlerStorage (AUTH-03)', () => {
+    it('falls back to in-memory throttling without REDIS_URL and delegates to Redis when connected', async () => {
+      delete process.env.REDIS_URL;
+      const storage = new RedisThrottlerStorage();
+      expect(storage.getMode()).toBe('memory');
+
+      const r1 = await storage.increment('k1', 60000, 2, 0, 'default');
+      const r2 = await storage.increment('k1', 60000, 2, 0, 'default');
+      const r3 = await storage.increment('k1', 60000, 2, 0, 'default');
+      expect(r1.totalHits).toBe(1);
+      expect(r1.isBlocked).toBe(false);
+      expect(r2.isBlocked).toBe(false);
+      expect(r3.isBlocked).toBe(true);
+
+      // Simulate active Redis connection & Lua evaluation
+      (storage as any).ready = true;
+      (storage as any).client = {
+        eval: jest.fn().mockResolvedValue([3, 45000, 1, 45000]),
+        quit: jest.fn().mockResolvedValue('OK'),
+      };
+      expect(storage.getMode()).toBe('redis');
+      const redisRes = await storage.increment('k2', 60000, 2, 0, 'default');
+      expect(redisRes).toEqual({
+        totalHits: 3,
+        timeToExpire: 45,
+        isBlocked: true,
+        timeToBlockExpire: 45,
+      });
+
+      await storage.onModuleDestroy();
     });
   });
 });

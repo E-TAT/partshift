@@ -16,6 +16,45 @@ import { v4 as uuid } from 'uuid';
 import { AuthUser, CurrentUser, JwtAuthGuard } from '../../common/auth.guard';
 import { VaultService } from './vault.service';
 
+const ALLOWED_KYC_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]);
+
+function matchesMagicBytes(mime: string, buf: Buffer): boolean {
+  if (buf.length < 4) return false;
+  if (mime === 'image/png') {
+    return (
+      buf.length >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (mime === 'image/jpeg' || mime === 'image/jpg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === 'image/webp') {
+    return (
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  if (mime === 'application/pdf') {
+    return buf.subarray(0, 5).toString('ascii') === '%PDF-';
+  }
+  return false;
+}
+
 @Controller('storage')
 @UseGuards(JwtAuthGuard)
 export class StorageController {
@@ -36,12 +75,19 @@ export class StorageController {
     }
 
     const match = body.base64Data.match(/^data:([^;]+);base64,(.+)$/);
-    const mime = match ? match[1] : body.mimeType || 'image/jpeg';
+    const mime = (match ? match[1] : body.mimeType || 'image/jpeg').trim().toLowerCase();
+    if (!ALLOWED_KYC_MIMES.has(mime)) {
+      throw new BadRequestException('Unsupported file type. Allowed: JPEG, PNG, WEBP, PDF');
+    }
+
     const rawB64 = match ? match[2] : body.base64Data;
     const buffer = Buffer.from(rawB64, 'base64');
 
     if (buffer.length === 0 || buffer.length > 6 * 1024 * 1024) {
       throw new BadRequestException('Image must be between 1 byte and 6 MB');
+    }
+    if (!matchesMagicBytes(mime, buffer)) {
+      throw new BadRequestException('File contents do not match declared MIME type');
     }
 
     const ext = mime.includes('png')
@@ -104,9 +150,13 @@ export class StorageController {
     }
 
     const mimeType = result.mimeType || this.inferMimeType(safeName);
-    res.setHeader('Content-Type', mimeType);
+    const safeMime = ALLOWED_KYC_MIMES.has(mimeType.toLowerCase())
+      ? mimeType
+      : 'application/octet-stream';
+    res.setHeader('Content-Type', safeMime);
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     return res.status(200).send(result.buffer);
   }
 

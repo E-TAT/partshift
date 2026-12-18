@@ -26,6 +26,27 @@ export class AttendanceController {
     private realtime: RealtimeGateway,
   ) {}
 
+  private parseAndCheckGeofence(
+    rawLat: unknown,
+    rawLng: unknown,
+    venueLat: number,
+    venueLng: number,
+    radiusM: number,
+  ): { lat: number; lng: number; distanceM: number } {
+    const lat = Number(rawLat);
+    const lng = Number(rawLng);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      throw new BadRequestException('Valid GPS coordinates (lat, lng) are required');
+    }
+    const distanceM = haversineDistanceMeters(lat, lng, venueLat, venueLng);
+    if (!Number.isFinite(distanceM) || distanceM > radiusM) {
+      throw new BadRequestException(
+        `Outside venue geofence (${distanceM}m away; must be within ${radiusM}m)`,
+      );
+    }
+    return { lat, lng, distanceM };
+  }
+
   @Get('shifts/:shiftId/token')
   @Roles('BUSINESS', 'ADMIN')
   async getDynamicToken(@CurrentUser() user: AuthUser, @Param('shiftId') shiftId: string) {
@@ -75,18 +96,13 @@ export class AttendanceController {
       throw new BadRequestException('Only confirmed workers can check in');
     }
 
-    const distanceM = haversineDistanceMeters(
-      Number(body.lat),
-      Number(body.lng),
+    const { lat, lng, distanceM } = this.parseAndCheckGeofence(
+      body.lat,
+      body.lng,
       app.shift.venue.lat,
       app.shift.venue.lng,
+      app.shift.venue.geofenceRadiusM,
     );
-
-    if (distanceM > app.shift.venue.geofenceRadiusM) {
-      throw new BadRequestException(
-        `Outside venue geofence (${distanceM}m away; must be within ${app.shift.venue.geofenceRadiusM}m)`,
-      );
-    }
 
     const validProof = verifyAttendanceProof(
       app.shiftId,
@@ -102,16 +118,16 @@ export class AttendanceController {
       where: { applicationId: app.id },
       update: {
         checkInAt: new Date(),
-        checkInLat: Number(body.lat),
-        checkInLng: Number(body.lng),
+        checkInLat: lat,
+        checkInLng: lng,
         checkInDistanceM: distanceM,
         checkInMethod: body.method,
       },
       create: {
         applicationId: app.id,
         checkInAt: new Date(),
-        checkInLat: Number(body.lat),
-        checkInLng: Number(body.lng),
+        checkInLat: lat,
+        checkInLng: lng,
         checkInDistanceM: distanceM,
         checkInMethod: body.method,
       },
@@ -163,17 +179,13 @@ export class AttendanceController {
       throw new BadRequestException('Worker must be checked in before checking out');
     }
 
-    const distanceM = haversineDistanceMeters(
-      Number(body.lat),
-      Number(body.lng),
+    const { lat, lng, distanceM } = this.parseAndCheckGeofence(
+      body.lat,
+      body.lng,
       app.shift.venue.lat,
       app.shift.venue.lng,
+      app.shift.venue.geofenceRadiusM,
     );
-    if (distanceM > app.shift.venue.geofenceRadiusM) {
-      throw new BadRequestException(
-        `Outside venue geofence (${distanceM}m away; must be within ${app.shift.venue.geofenceRadiusM}m)`,
-      );
-    }
 
     const validProof = verifyAttendanceProof(
       app.shiftId,
@@ -197,8 +209,8 @@ export class AttendanceController {
       where: { applicationId: app.id },
       data: {
         checkOutAt: now,
-        checkOutLat: Number(body.lat),
-        checkOutLng: Number(body.lng),
+        checkOutLat: lat,
+        checkOutLng: lng,
         checkOutDistanceM: distanceM,
         overtimeMinutes,
         approvedMinutes: Math.max(scheduledMin, workedMin),
@@ -234,18 +246,36 @@ export class AttendanceController {
     if (user.role === 'BUSINESS' && app.shift.business.userId !== user.userId) {
       throw new ForbiddenException('Not authorized for this shift');
     }
+    if (!['CONFIRMED', 'EN_ROUTE', 'CHECKED_IN', 'CHECKED_OUT', 'APPROVED'].includes(app.status)) {
+      throw new BadRequestException(`Cannot approve hours for application in status ${app.status}`);
+    }
 
     const scheduledMin = Math.max(
       60,
       Math.round((app.shift.endAt.getTime() - app.shift.startAt.getTime()) / 60000),
     );
-    const finalMinutes = body.approvedMinutes ?? app.attendance?.approvedMinutes ?? scheduledMin;
+    const rawApproved =
+      body.approvedMinutes !== undefined
+        ? Number(body.approvedMinutes)
+        : (app.attendance?.approvedMinutes ?? scheduledMin);
+    if (!Number.isFinite(rawApproved) || rawApproved < 1 || rawApproved > 1440) {
+      throw new BadRequestException('approvedMinutes must be between 1 and 1440');
+    }
+    const rawOvertime =
+      body.overtimeMinutes !== undefined
+        ? Number(body.overtimeMinutes)
+        : (app.attendance?.overtimeMinutes ?? 0);
+    if (!Number.isFinite(rawOvertime) || rawOvertime < 0 || rawOvertime > 720) {
+      throw new BadRequestException('overtimeMinutes must be between 0 and 720');
+    }
+    const finalMinutes = Math.round(rawApproved);
+    const finalOvertime = Math.round(rawOvertime);
 
     const attendance = await this.prisma.attendanceLog.upsert({
       where: { applicationId: app.id },
       update: {
         approvedMinutes: finalMinutes,
-        overtimeMinutes: body.overtimeMinutes ?? app.attendance?.overtimeMinutes ?? 0,
+        overtimeMinutes: finalOvertime,
         overtimeReason: body.overtimeReason || null,
         approvedBy: user.userId,
         approvedAt: new Date(),
@@ -253,7 +283,7 @@ export class AttendanceController {
       create: {
         applicationId: app.id,
         approvedMinutes: finalMinutes,
-        overtimeMinutes: body.overtimeMinutes ?? 0,
+        overtimeMinutes: finalOvertime,
         overtimeReason: body.overtimeReason || null,
         approvedBy: user.userId,
         approvedAt: new Date(),

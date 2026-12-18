@@ -4,35 +4,49 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import cookieParser = require('cookie-parser');
 
-function assertProductionSecrets() {
-  if (process.env.NODE_ENV !== 'production') return;
-  const jwtSecret = (process.env.JWT_SECRET || '').trim();
-  const refreshSecret = (process.env.JWT_REFRESH_SECRET || '').trim();
-  const badSecrets = new Set([
+function assertValidProdSecret(name: string, val: string | undefined, extraInvalid: string[] = []) {
+  const clean = (val || '').trim();
+  const invalid = new Set([
     '',
     'partshift_dev_jwt_secret_key',
     'partshift_dev_refresh_secret_key',
     'dev_jwt_secret_change_in_prod_32chars_min',
     'dev_refresh_secret_change_in_prod_32chars',
-    'replace_with_64char_random_hex_secret_for_access_tokens',
-    'replace_with_64char_random_hex_secret_for_refresh_tokens',
+    'partshift_dev_attendance_secret',
+    'partshift_attendance_hmac_secret_change_me',
+    ...extraInvalid,
   ]);
-  if (badSecrets.has(jwtSecret) || jwtSecret.length < 32 || jwtSecret.includes('replace_with')) {
-    throw new Error('FATAL: JWT_SECRET must be set to a secure >=32-char secret in production');
+  if (invalid.has(clean) || clean.length < 32 || /replace_with|change_me|your-|<[^>]+>/i.test(clean)) {
+    throw new Error(`FATAL: ${name} must be set to a secure >=32-char secret in production`);
   }
-  if (
-    badSecrets.has(refreshSecret) ||
-    refreshSecret.length < 32 ||
-    refreshSecret.includes('replace_with')
-  ) {
-    throw new Error('FATAL: JWT_REFRESH_SECRET must be set to a secure >=32-char secret in production');
+}
+
+function assertProductionSecrets() {
+  if (process.env.NODE_ENV !== 'production') return;
+  assertValidProdSecret('JWT_SECRET', process.env.JWT_SECRET);
+  assertValidProdSecret('JWT_REFRESH_SECRET', process.env.JWT_REFRESH_SECRET);
+  assertValidProdSecret('ATTENDANCE_HMAC_SECRET', process.env.ATTENDANCE_HMAC_SECRET);
+}
+
+function extractRequestOrigin(req: any): string | null {
+  const origin = req.headers?.origin;
+  if (typeof origin === 'string' && origin.trim()) return origin.trim();
+  const referer = req.headers?.referer;
+  if (typeof referer === 'string' && referer.trim()) {
+    try {
+      return new URL(referer).origin;
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
 async function bootstrap() {
   assertProductionSecrets();
 
   const app = await NestFactory.create(AppModule, { rawBody: true });
+
   const httpAdapter = app.getHttpAdapter();
   const expressInstance = httpAdapter.getInstance?.();
   if (expressInstance && typeof expressInstance.set === 'function') {
@@ -46,6 +60,31 @@ async function bootstrap() {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
+
+  // CSRF defense for cookie-authenticated state-changing requests (while preserving Bearer mobile clients and webhooks)
+  app.use((req: any, res: any, next: () => void) => {
+    const method = (req.method || 'GET').toUpperCase();
+    const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+    const hasCookieSession = Boolean(req.cookies?.ps_access || req.cookies?.ps_refresh);
+    const hasBearer =
+      typeof req.headers?.authorization === 'string' &&
+      req.headers.authorization.startsWith('Bearer ');
+    const isWebhook =
+      typeof req.originalUrl === 'string' && req.originalUrl.startsWith('/api/v1/webhooks/');
+
+    if (process.env.NODE_ENV === 'production' && isMutating && hasCookieSession && !hasBearer && !isWebhook) {
+      const reqOrigin = extractRequestOrigin(req);
+      if (!reqOrigin || !allowedOrigins.includes(reqOrigin)) {
+        res.status(403).json({
+          statusCode: 403,
+          code: 'CSRF_ORIGIN_FORBIDDEN',
+          message: 'Cross-site cookie mutation rejected',
+        });
+        return;
+      }
+    }
+    next();
+  });
 
   app.enableCors({
     origin: (origin, callback) => {

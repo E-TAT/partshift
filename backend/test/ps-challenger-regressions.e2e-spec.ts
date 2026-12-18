@@ -575,4 +575,155 @@ describe('PartShift Challenger Regression Suite (Uncovered Security & Concurrenc
     expect(joinAfter).toEqual({ error: 'Unauthorized' });
     expect(mockSocket.disconnect).toHaveBeenCalledWith(true);
   });
+
+  it('Security audit regressions: rejects NaN geofence bypass, SVG/spoofed KYC uploads, cross-account KYC URLs, proTier escalation, blocked shift backup, cross-account review hijack, and banned refresh', async () => {
+    // 1. Storage MIME allowlist + magic-byte validation
+    const svgBase64 = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'utf8').toString('base64');
+    await request(app.getHttpServer())
+      .post('/api/v1/storage/kyc-upload')
+      .set('Authorization', `Bearer ${w2Token}`)
+      .send({ side: 'front', base64Data: `data:image/svg+xml;base64,${svgBase64}` })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/storage/kyc-upload')
+      .set('Authorization', `Bearer ${w2Token}`)
+      .send({ side: 'front', base64Data: `data:image/png;base64,${svgBase64}` })
+      .expect(400);
+
+    // 2. Cross-account KYC URL reference rejected
+    await request(app.getHttpServer())
+      .post('/api/v1/workers/me/kyc')
+      .set('Authorization', `Bearer ${w2Token}`)
+      .send({
+        docType: 'PAN',
+        docNumber: 'ABCDE1234F',
+        dob: '2000-01-15',
+        frontImageUrl: '/api/v1/storage/kyc/other-user-id/front_123.png',
+        selfieImageUrl: `/api/v1/storage/kyc/${w2UserId}/selfie_123.png`,
+      })
+      .expect(400);
+
+    // 3. Business cannot self-escalate proTier via PATCH /businesses/me
+    const bizBefore = await request(app.getHttpServer())
+      .get('/api/v1/businesses/me')
+      .set('Authorization', `Bearer ${b1Token}`)
+      .expect(200);
+    await request(app.getHttpServer())
+      .patch('/api/v1/businesses/me')
+      .set('Authorization', `Bearer ${b1Token}`)
+      .send({ proTier: !bizBefore.body.proTier })
+      .expect(200);
+    const bizAfter = await request(app.getHttpServer())
+      .get('/api/v1/businesses/me')
+      .set('Authorization', `Bearer ${b1Token}`)
+      .expect(200);
+    expect(bizAfter.body.proTier).toBe(bizBefore.body.proTier);
+
+    // 4. Create a shift + confirm w2 -> verify NaN geofence bypass blocked, negative minutes blocked, third-party review blocked, and blocked-shift backup blocked
+    const startAt = new Date(Date.now() + 36 * 3600 * 1000).toISOString();
+    const endAt = new Date(Date.now() + 40 * 3600 * 1000).toISOString();
+    const sh = await request(app.getHttpServer())
+      .post('/api/v1/shifts')
+      .set('Authorization', `Bearer ${b1Token}`)
+      .send({
+        venueId: b1VenueId,
+        title: 'Security Audit Shift <script>alert(1)</script>',
+        roleName: 'Event Crew',
+        description: 'Clean setup shift for audit verification.',
+        requiredHeadcount: 1,
+        startAt,
+        endAt,
+        payRate: 220,
+      })
+      .expect(201);
+    const shiftId = sh.body.shift.id;
+    createdShiftIds.push(shiftId);
+
+    const appRes = await request(app.getHttpServer())
+      .post(`/api/v1/shifts/${shiftId}/apply`)
+      .set('Authorization', `Bearer ${w2Token}`)
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(`/api/v1/shifts/${shiftId}/applications/${appRes.body.id}/decision`)
+      .set('Authorization', `Bearer ${b1Token}`)
+      .send({ decision: 'CONFIRMED' })
+      .expect(201);
+
+    // NaN / invalid coordinates must NOT bypass geofence check-in
+    await request(app.getHttpServer())
+      .post('/api/v1/attendance/check-in')
+      .set('Authorization', `Bearer ${w2Token}`)
+      .send({ shiftId, lat: 'not-a-coord', lng: 77.6, method: 'OTP', proof: '0000' })
+      .expect(400);
+
+    // Negative approvedMinutes rejected
+    await request(app.getHttpServer())
+      .post(`/api/v1/attendance/${appRes.body.id}/approve`)
+      .set('Authorization', `Bearer ${b1Token}`)
+      .send({ approvedMinutes: -120 })
+      .expect(400);
+
+    // Approve valid minutes and settle (sandbox) then verify review RBAC & HTML-escaped invoice
+    await request(app.getHttpServer())
+      .post(`/api/v1/attendance/${appRes.body.id}/approve`)
+      .set('Authorization', `Bearer ${b1Token}`)
+      .send({ approvedMinutes: 240 })
+      .expect(201);
+
+    const settled = await request(app.getHttpServer())
+      .post(`/api/v1/payments/shifts/${shiftId}/settle`)
+      .set('Authorization', `Bearer ${b1Token}`)
+      .expect(201);
+
+    const invHtml = await request(app.getHttpServer())
+      .get(`/api/v1/payments/invoices/${settled.body.payment.id}/html`)
+      .set('Authorization', `Bearer ${b1Token}`)
+      .expect(200);
+    expect(invHtml.body.html).not.toContain('<script>alert(1)</script>');
+    expect(invHtml.body.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+
+    // Unrelated worker (w1) cannot submit review for w2's application
+    await request(app.getHttpServer())
+      .post(`/api/v1/payments/applications/${appRes.body.id}/review`)
+      .set('Authorization', `Bearer ${w1Token}`)
+      .send({ rating: 1, comment: 'Hijacked review' })
+      .expect(403);
+
+    // Blocked shift cannot be reopened via request-backup
+    await prisma.shift.update({
+      where: { id: shiftId },
+      data: { status: 'BLOCKED', moderationStatus: 'BLOCKED' },
+    });
+    await request(app.getHttpServer())
+      .post(`/api/v1/shifts/${shiftId}/request-backup`)
+      .set('Authorization', `Bearer ${b1Token}`)
+      .expect(400);
+
+    // 5. Public account-deletion respects TESTING=false (rejects fixed 123456 bypass)
+    const delPhone = '+919444400009';
+    createdPhones.push(delPhone);
+    process.env.TESTING = 'false';
+    await request(app.getHttpServer())
+      .post('/api/v1/public/account-deletion/submit')
+      .send({ phone: delPhone, otp: '123456', reason: 'Bypass attempt' })
+      .expect(400);
+    delete process.env.TESTING;
+
+    // 6. Banned user cannot refresh session tokens
+    const banPhone = '+919444400010';
+    createdPhones.push(banPhone);
+    const banLogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/otp/verify')
+      .send({ phone: banPhone, otp: '123456', role: 'WORKER' })
+      .expect(201);
+    await prisma.user.update({
+      where: { id: banLogin.body.user.id },
+      data: { status: 'BANNED' },
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken: banLogin.body.refreshToken })
+      .expect(403);
+  });
 });

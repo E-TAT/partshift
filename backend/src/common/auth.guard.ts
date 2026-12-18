@@ -33,17 +33,25 @@ export const JWT_REFRESH_SECRET =
   process.env.JWT_REFRESH_SECRET || 'partshift_dev_refresh_secret_key';
 
 if (process.env.NODE_ENV === 'production') {
+  const placeholderJwt = new Set([
+    'partshift_dev_jwt_secret_key',
+    'partshift_dev_refresh_secret_key',
+    'dev_jwt_secret_change_in_prod_32chars_min',
+    'dev_refresh_secret_change_in_prod_32chars',
+  ]);
   if (
     !process.env.JWT_SECRET ||
     process.env.JWT_SECRET.length < 32 ||
-    process.env.JWT_SECRET.includes('replace_with')
+    process.env.JWT_SECRET.includes('replace_with') ||
+    placeholderJwt.has(process.env.JWT_SECRET.trim())
   ) {
     throw new Error('JWT_SECRET must be configured securely in production');
   }
   if (
     !process.env.JWT_REFRESH_SECRET ||
     process.env.JWT_REFRESH_SECRET.length < 32 ||
-    process.env.JWT_REFRESH_SECRET.includes('replace_with')
+    process.env.JWT_REFRESH_SECRET.includes('replace_with') ||
+    placeholderJwt.has(process.env.JWT_REFRESH_SECRET.trim())
   ) {
     throw new Error('JWT_REFRESH_SECRET must be configured securely in production');
   }

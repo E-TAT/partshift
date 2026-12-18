@@ -12,6 +12,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { AccountDeletionService, maskPhoneNumber } from '../auth/account-deletion.service';
 import { isTestingEnabled } from '../../common/testing-config';
+import { verifyAndConsumeOtp } from '../../common/otp-verify.util';
 
 @Controller('public')
 export class PublicController {
@@ -110,7 +111,7 @@ export class PublicController {
     const referenceCode = `PS-SUP-${uuid().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
     const ticket = await this.prisma.supportTicket.create({
       data: {
-        userId: body?.userId || null,
+        userId: null,
         name,
         contact,
         topic,
@@ -160,8 +161,9 @@ export class PublicController {
 
     const isProd = process.env.NODE_ENV === 'production';
     const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
-    const isSandbox = !isLiveOtp;
-    const otp = isSandbox
+    const testingEnabled = isTestingEnabled();
+    const useFixedSandboxOtp = !isLiveOtp && testingEnabled;
+    const otp = useFixedSandboxOtp
       ? '123456'
       : String(Math.floor(100000 + Math.random() * 900000));
     const maxAttempts = Math.max(1, Number(process.env.OTP_MAX_ATTEMPTS ?? 5));
@@ -190,9 +192,10 @@ export class PublicController {
       phone,
       maskedDestination: maskPhoneNumber(phone),
       channel: dispatch.channel,
+      testing: testingEnabled,
       expiresInSeconds: 600,
       resendAfterSeconds: cooldownSec,
-      ...(isSandbox && dispatch.devOtp ? { devOtp: dispatch.devOtp } : {}),
+      ...(useFixedSandboxOtp && dispatch.devOtp ? { devOtp: dispatch.devOtp } : {}),
     };
   }
 
@@ -208,128 +211,9 @@ export class PublicController {
 
     const isProd = process.env.NODE_ENV === 'production';
     const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
-    const allowFixedBypass = !isLiveOtp && otp === '123456';
+    const allowFixedBypass = isTestingEnabled() && !isLiveOtp && otp === '123456';
 
-    const latestOtp = await this.prisma.otpCode.findFirst({
-      where: {
-        phone,
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (!allowFixedBypass) {
-      if (!latestOtp) {
-        throw new BadRequestException('Invalid or expired OTP');
-      }
-      if (latestOtp.attempts >= latestOtp.maxAttempts) {
-        await this.prisma.otpCode.updateMany({
-          where: { id: latestOtp.id, consumed: false },
-          data: { consumed: true },
-        });
-        throw new HttpException(
-          {
-            statusCode: 429,
-            code: 'OTP_LOCKED',
-            message: 'Too many invalid OTP attempts. Request a new code.',
-            remainingAttempts: 0,
-          },
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
-      if (latestOtp.consumed) {
-        throw new BadRequestException('Invalid or expired OTP');
-      }
-      if (latestOtp.code !== otp) {
-        const outcome = await this.prisma.$transaction(async (tx) => {
-          const incremented = await tx.otpCode.updateMany({
-            where: {
-              id: latestOtp.id,
-              consumed: false,
-              attempts: { lt: latestOtp.maxAttempts },
-            },
-            data: { attempts: { increment: 1 } },
-          });
-
-          const current = await tx.otpCode.findUnique({ where: { id: latestOtp.id } });
-          const attempts = current?.attempts ?? latestOtp.maxAttempts;
-          const maxAttempts = current?.maxAttempts ?? latestOtp.maxAttempts;
-
-          if (incremented.count === 0) {
-            if (!current || attempts >= maxAttempts) {
-              if (current && !current.consumed) {
-                await tx.otpCode.updateMany({
-                  where: { id: latestOtp.id, consumed: false },
-                  data: { consumed: true },
-                });
-              }
-              return { locked: true, expiredOrConsumed: false, attempts, maxAttempts };
-            }
-            return { locked: false, expiredOrConsumed: true, attempts, maxAttempts };
-          }
-
-          if (attempts >= maxAttempts) {
-            await tx.otpCode.updateMany({
-              where: { id: latestOtp.id, consumed: false },
-              data: { consumed: true },
-            });
-            return { locked: true, expiredOrConsumed: false, attempts, maxAttempts };
-          }
-
-          return { locked: false, expiredOrConsumed: false, attempts, maxAttempts };
-        });
-
-        if (outcome.expiredOrConsumed) {
-          throw new BadRequestException('Invalid or expired OTP');
-        }
-        if (outcome.locked) {
-          throw new HttpException(
-            {
-              statusCode: 429,
-              code: 'OTP_LOCKED',
-              message: 'Too many invalid OTP attempts. Request a new code.',
-              remainingAttempts: 0,
-            },
-            HttpStatus.TOO_MANY_REQUESTS,
-          );
-        }
-        throw new BadRequestException({
-          statusCode: 400,
-          message: 'Invalid OTP',
-          remainingAttempts: Math.max(0, outcome.maxAttempts - outcome.attempts),
-        });
-      }
-
-      const claimed = await this.prisma.otpCode.updateMany({
-        where: {
-          id: latestOtp.id,
-          consumed: false,
-          attempts: { lt: latestOtp.maxAttempts },
-          expiresAt: { gt: new Date() },
-        },
-        data: { consumed: true },
-      });
-      if (claimed.count === 0) {
-        const refreshedOtp = await this.prisma.otpCode.findUnique({ where: { id: latestOtp.id } });
-        if (refreshedOtp && refreshedOtp.attempts >= refreshedOtp.maxAttempts) {
-          throw new HttpException(
-            {
-              statusCode: 429,
-              code: 'OTP_LOCKED',
-              message: 'Too many invalid OTP attempts. Request a new code.',
-              remainingAttempts: 0,
-            },
-            HttpStatus.TOO_MANY_REQUESTS,
-          );
-        }
-        throw new BadRequestException('OTP has already been used or expired');
-      }
-    } else if (latestOtp && !latestOtp.consumed) {
-      await this.prisma.otpCode.updateMany({
-        where: { id: latestOtp.id, consumed: false },
-        data: { consumed: true },
-      });
-    }
+    await verifyAndConsumeOtp(this.prisma, phone, otp, allowFixedBypass);
 
     return this.accountDeletion.requestDeletion({
       phone,

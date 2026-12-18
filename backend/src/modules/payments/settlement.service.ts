@@ -416,6 +416,7 @@ export class SettlementService {
       params.idempotencyKey,
       'SETTLE_SHIFT',
       {
+        userId: params.user?.userId || null,
         shiftId: params.shiftId,
         orderId: params.orderId || null,
         paymentId: params.paymentId || null,
@@ -905,11 +906,13 @@ export class SettlementService {
           entity?: {
             id?: string;
             order_id?: string;
+            amount?: number;
+            currency?: string;
             error_description?: string;
             error_reason?: string;
           };
         };
-        order?: { entity?: { id?: string } };
+        order?: { entity?: { id?: string; amount?: number; currency?: string } };
         transfer?: {
           entity?: {
             id?: string;
@@ -923,12 +926,28 @@ export class SettlementService {
     };
 
     if (event.event === 'payment.captured' || event.event === 'order.paid') {
-      const orderId = event.payload?.payment?.entity?.order_id || event.payload?.order?.entity?.id;
-      const paymentId = event.payload?.payment?.entity?.id;
+      const paymentEntity = event.payload?.payment?.entity;
+      const orderEntity = event.payload?.order?.entity;
+      const orderId = paymentEntity?.order_id || orderEntity?.id;
+      const paymentId = paymentEntity?.id;
       if (!orderId) return { ok: true, ignored: 'missing_order_id' };
 
       const payment = await this.prisma.payment.findUnique({ where: { gatewayOrderId: orderId } });
       if (!payment) return { ok: true, ignored: 'unknown_order' };
+
+      const whCurrency = paymentEntity?.currency || orderEntity?.currency;
+      if (whCurrency && whCurrency.toUpperCase() !== 'INR') {
+        throw new BadRequestException(`Unsupported webhook currency (${whCurrency}); expected INR`);
+      }
+
+      const whAmount = paymentEntity?.amount ?? orderEntity?.amount;
+      if (whAmount !== undefined && Number(whAmount) !== Math.round(payment.totalPaidAmount * 100)) {
+        throw new BadRequestException('Webhook payment amount mismatch');
+      }
+
+      if (this.adapters.isLiveGateway() && !paymentId) {
+        return { ok: true, ignored: 'missing_payment_id' };
+      }
 
       const settled = await this.settleShiftOrCheckout({
         shiftId: payment.shiftId,

@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-partshift}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}
       POSTGRES_DB: ${POSTGRES_DB:-partshift}
     volumes:
       - partshift_pgdata:/var/lib/postgresql/data
@@ -20,11 +20,11 @@ services:
     image: redis:7-alpine
     container_name: partshift-redis-prod
     restart: unless-stopped
-    command: redis-server --appendonly yes
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production}"]
     volumes:
       - partshift_redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production}\" redis-cli ping"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -36,7 +36,7 @@ services:
     container_name: partshift-ai-prod
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
   backend:
     build:
@@ -68,6 +68,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.partshift.in/api/v1}
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-https://api.partshift.in}
+        NEXT_PUBLIC_DEMO_MODE: "false"
     container_name: partshift-web-prod
     restart: unless-stopped
     environment:

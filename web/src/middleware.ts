@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
- * Defense-in-depth middleware for Next.js 15.1.3 (CVE-2025-29927 mitigation while offline).
- * Production deployments MUST also upgrade Next.js to >= 15.2.3 (15.5.x) when online registry is reachable.
+ * Defense-in-depth middleware (Next.js 15.5.31+): rejects spoofed internal subrequest headers.
  * Never rely solely on middleware for authorization: every portal page verifies /auth/me + role on mount.
  */
 const PROTECTED_PREFIXES = ['/business', '/admin', '/worker'];

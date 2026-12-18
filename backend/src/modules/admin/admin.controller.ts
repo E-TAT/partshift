@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
@@ -213,13 +214,27 @@ export class AdminController {
   @Patch('users/:userId/status')
   @Roles('ADMIN')
   async updateUserStatus(
+    @CurrentUser() admin: AuthUser,
     @Param('userId') userId: string,
     @Body() body: { status: 'ACTIVE' | 'SUSPENDED' | 'BANNED' },
   ) {
-    return this.prisma.user.update({
+    if (!['ACTIVE', 'SUSPENDED', 'BANNED'].includes(body?.status)) {
+      throw new BadRequestException('Invalid status; expected ACTIVE, SUSPENDED, or BANNED');
+    }
+    if (userId === admin.userId && body.status !== 'ACTIVE') {
+      throw new ForbiddenException('Administrators cannot suspend or ban their own account');
+    }
+    const existing = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) throw new NotFoundException('User not found');
+
+    const updated = await this.prisma.user.update({
       where: { id: userId },
       data: { status: body.status },
     });
+    if (body.status !== 'ACTIVE') {
+      await this.prisma.session.deleteMany({ where: { userId } }).catch(() => undefined);
+    }
+    return updated;
   }
 
   @Post('kyc/:id/decision')
@@ -348,6 +363,9 @@ export class AdminController {
       include: { application: { include: { worker: true } } },
     });
     if (!dispute) throw new NotFoundException('Dispute not found');
+    if (dispute.status === 'RESOLVED') {
+      throw new ConflictException('Dispute is already resolved');
+    }
 
     const updated = await this.prisma.dispute.update({
       where: { id },
@@ -450,6 +468,12 @@ export class AdminController {
     @Param('id') id: string,
     @Body() body: { decision: 'OPEN' | 'BLOCKED'; reason?: string },
   ) {
+    if (!['OPEN', 'BLOCKED'].includes(body?.decision)) {
+      throw new BadRequestException('Invalid moderation decision; expected OPEN or BLOCKED');
+    }
+    const shift = await this.prisma.shift.findUnique({ where: { id } });
+    if (!shift) throw new NotFoundException('Shift not found');
+
     return this.prisma.shift.update({
       where: { id },
       data: {

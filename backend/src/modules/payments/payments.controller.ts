@@ -15,6 +15,15 @@ import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.gu
 import { AdaptersService } from '../../integrations/adapters.service';
 import { SettlementService } from './settlement.service';
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 @Controller('payments')
 @UseGuards(JwtAuthGuard)
 export class PaymentsController {
@@ -127,20 +136,20 @@ export class PaymentsController {
 
     return {
       invoiceNumber: payment.invoiceNumber,
-      html: `<!doctype html><html><head><meta charset="utf-8"><title>${payment.invoiceNumber}</title>
+      html: `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(payment.invoiceNumber)}</title>
 <style>body{font-family:system-ui,sans-serif;max-width:720px;margin:32px auto;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #e2e8f0;padding:10px;text-align:left}.right{text-align:right}</style></head>
 <body><h2>PartShift Technologies — GST Tax Invoice</h2>
-<p><strong>Invoice #:</strong> ${payment.invoiceNumber}<br/>
-<strong>Billed To:</strong> ${payment.business.companyName} (GSTIN: ${payment.business.gstin || 'Unregistered'})<br/>
-<strong>Shift:</strong> ${payment.shift.title} — ${payment.shift.venue.name}<br/>
-<strong>SAC Code:</strong> 998519 (Manpower Supply & Platform Services)</p>
+<p><strong>Invoice #:</strong> ${escapeHtml(payment.invoiceNumber)}<br/>
+<strong>Billed To:</strong> ${escapeHtml(payment.business.companyName)} (GSTIN: ${escapeHtml(payment.business.gstin || 'Unregistered')})<br/>
+<strong>Shift:</strong> ${escapeHtml(payment.shift.title)} — ${escapeHtml(payment.shift.venue.name)}<br/>
+<strong>SAC Code:</strong> 998519 (Manpower Supply &amp; Platform Services)</p>
 <table><tr><th>Description</th><th class="right">Amount (₹)</th></tr>
 <tr><td>Gross Worker Wages (Split Routed to Workers)</td><td class="right">₹${payment.grossWageAmount.toFixed(2)}</td></tr>
 <tr><td>PartShift Platform Success Fee</td><td class="right">₹${payment.platformFeeAmount.toFixed(2)}</td></tr>
 <tr><td>CGST @ 9% on Platform Fee</td><td class="right">₹${cgst.toFixed(2)}</td></tr>
 <tr><td>SGST @ 9% on Platform Fee</td><td class="right">₹${sgst.toFixed(2)}</td></tr>
 <tr><th>Total Settled</th><th class="right">₹${payment.totalPaidAmount.toFixed(2)}</th></tr></table>
-<p style="margin-top:20px;font-size:12px;color:#64748b">Gateway Ref: ${payment.gatewayPaymentId || payment.gatewayOrderId} • Split Ref: ${payment.splitSettlementRef || 'N/A'}</p>
+<p style="margin-top:20px;font-size:12px;color:#64748b">Gateway Ref: ${escapeHtml(payment.gatewayPaymentId || payment.gatewayOrderId)} • Split Ref: ${escapeHtml(payment.splitSettlementRef || 'N/A')}</p>
 </body></html>`,
     };
   }
@@ -169,12 +178,14 @@ export class PaymentsController {
     const hours = app.attendance?.approvedMinutes
       ? app.attendance.approvedMinutes / 60
       : scheduledHours;
-    const netWage =
+    const computedWage =
       app.shift.payType === 'FIXED' ? app.shift.payRate : Math.round(hours * app.shift.payRate * 100) / 100;
     const transfer = await this.prisma.payoutTransfer.findFirst({
       where: { applicationId },
       orderBy: { createdAt: 'desc' },
     });
+    const settledPayment =
+      app.shift.payments?.find((p) => p.status === 'SETTLED') || app.shift.payments?.[0];
 
     return {
       receiptId: `PS-RCPT-${app.id.slice(0, 8).toUpperCase()}`,
@@ -185,13 +196,13 @@ export class PaymentsController {
       venueName: app.shift.venue.name,
       approvedHours: Math.round(hours * 100) / 100,
       overtimeMinutes: app.attendance?.overtimeMinutes ?? 0,
-      netWageInr: netWage,
-      invoiceNumber: app.shift.payments?.[0]?.invoiceNumber || 'PENDING',
+      netWageInr: transfer?.amountInr ?? computedWage,
+      invoiceNumber: settledPayment?.invoiceNumber || 'PENDING',
       utr: transfer?.status === 'PROCESSED' ? transfer.utr : null,
       transferStatus: transfer?.status || 'PENDING',
       failureReason: transfer?.failureReason || null,
       providerTransferId: transfer?.providerTransferId || null,
-      settledAt: transfer?.processedAt || app.shift.payments?.[0]?.paidAt || app.updatedAt,
+      settledAt: transfer?.processedAt || settledPayment?.paidAt || app.updatedAt,
     };
   }
 
@@ -201,7 +212,8 @@ export class PaymentsController {
     @Param('appId') appId: string,
     @Body() body: { rating: number; comment?: string; tags?: string[] },
   ) {
-    if (!body.rating || body.rating < 1 || body.rating > 5) {
+    const rawRating = Number(body?.rating);
+    if (!Number.isFinite(rawRating) || rawRating < 1 || rawRating > 5) {
       throw new BadRequestException('Rating must be between 1 and 5');
     }
 
@@ -211,13 +223,24 @@ export class PaymentsController {
     });
     if (!app) throw new NotFoundException('Application not found');
 
+    const isParticipant =
+      user.userId === app.worker.userId || user.userId === app.shift.business.userId;
+    if (!isParticipant) {
+      throw new ForbiddenException('Only the assigned worker or employer can submit a review for this application');
+    }
+
+    if (!['CHECKED_OUT', 'APPROVED', 'SETTLED'].includes(app.status)) {
+      throw new BadRequestException('Reviews can only be submitted after shift checkout or settlement');
+    }
+
     const toUserId =
       user.userId === app.worker.userId ? app.shift.business.userId : app.worker.userId;
+    const boundedRating = Math.min(5, Math.max(1, Math.round(rawRating)));
 
     const review = await this.prisma.review.upsert({
       where: { applicationId_fromUserId: { applicationId: appId, fromUserId: user.userId } },
       update: {
-        rating: Math.round(body.rating),
+        rating: boundedRating,
         comment: body.comment || '',
         tagsJson: JSON.stringify(body.tags || []),
       },
@@ -225,7 +248,7 @@ export class PaymentsController {
         applicationId: appId,
         fromUserId: user.userId,
         toUserId,
-        rating: Math.round(body.rating),
+        rating: boundedRating,
         comment: body.comment || '',
         tagsJson: JSON.stringify(body.tags || []),
       },

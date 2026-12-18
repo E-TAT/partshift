@@ -248,14 +248,14 @@ export async function fetchProtectedMediaBlobUrl(rawUrl?: string | null): Promis
   if (!rawUrl) {
     return { objectUrl: null, legacyUnavailable: true, error: 'No document uploaded.' };
   }
-  if (rawUrl.startsWith('https://sandbox-storage.partshift.local/')) {
+  if (rawUrl.startsWith('https://sandbox-storage.partshift.local/') || !rawUrl.startsWith('/api/v1/storage/kyc/')) {
     return {
       objectUrl: null,
       legacyUnavailable: true,
-      error: 'Legacy sandbox document link — re-upload required in encrypted vault.',
+      error: 'Legacy or external document link — re-upload required in encrypted vault.',
     };
   }
-  const targetUrl = rawUrl.startsWith('/api/') ? `${getApiOrigin()}${rawUrl}` : rawUrl;
+  const targetUrl = `${getApiOrigin()}${rawUrl}`;
   try {
     const res = await fetch(targetUrl, { credentials: 'include' });
     if (res.status === 410) {

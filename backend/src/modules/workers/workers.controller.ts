@@ -107,6 +107,18 @@ export class WorkersController {
     if (body.dob && !isAdult18Plus(body.dob)) {
       throw new BadRequestException('Workers must be 18 years or older to register on PartShift');
     }
+    if (body.homeLat !== undefined) {
+      const lat = Number(body.homeLat);
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+        throw new BadRequestException('homeLat must be between -90 and 90');
+      }
+    }
+    if (body.homeLng !== undefined) {
+      const lng = Number(body.homeLng);
+      if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+        throw new BadRequestException('homeLng must be between -180 and 180');
+      }
+    }
 
     const updated = await this.prisma.workerProfile.update({
       where: { userId: user.userId },
@@ -152,13 +164,25 @@ export class WorkersController {
     }
 
     const frontUrl = (body.frontImageUrl || '').trim();
+    const backUrl = (body.backImageUrl || '').trim();
     const selfieUrl = (body.selfieImageUrl || '').trim();
+    const ownVaultPrefix = `/api/v1/storage/kyc/${user.userId}/`;
     if (process.env.NODE_ENV === 'production') {
-      if (!frontUrl.startsWith('/api/v1/storage/kyc/') || !selfieUrl.startsWith('/api/v1/storage/kyc/')) {
+      if (
+        !frontUrl.startsWith(ownVaultPrefix) ||
+        !selfieUrl.startsWith(ownVaultPrefix) ||
+        (backUrl && !backUrl.startsWith(ownVaultPrefix))
+      ) {
         throw new BadRequestException(
-          'Upload ID front and live selfie to the encrypted KYC vault before submitting',
+          'Upload ID front and live selfie to your encrypted KYC vault before submitting',
         );
       }
+    } else if (
+      (frontUrl.startsWith('/api/v1/storage/kyc/') && !frontUrl.startsWith(ownVaultPrefix)) ||
+      (selfieUrl.startsWith('/api/v1/storage/kyc/') && !selfieUrl.startsWith(ownVaultPrefix)) ||
+      (backUrl.startsWith('/api/v1/storage/kyc/') && !backUrl.startsWith(ownVaultPrefix))
+    ) {
+      throw new BadRequestException('KYC evidence URLs must belong to your own account');
     }
 
     const aiScore = await this.aiClient.scoreKycDocument({ docType: body.docType, dob: body.dob });

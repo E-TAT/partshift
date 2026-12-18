@@ -454,6 +454,10 @@ export class ShiftsController {
     if (!Number.isFinite(headcount) || headcount < 1) {
       throw new BadRequestException('requiredHeadcount must be at least 1');
     }
+    const payRate = Number(body.payRate);
+    if (!Number.isFinite(payRate) || payRate <= 0) {
+      throw new BadRequestException('payRate must be a positive number');
+    }
 
     const startAt = new Date(body.startAt);
     const endAt = new Date(body.endAt);
@@ -714,6 +718,15 @@ export class ShiftsController {
         },
       });
       if (!shift) throw new NotFoundException('Shift not found');
+      const hasMyApplication = Array.isArray((shift as any).applications) && (shift as any).applications.length > 0;
+      if (
+        !hasMyApplication &&
+        (shift.moderationStatus !== 'APPROVED' ||
+          shift.business.kycStatus !== 'VERIFIED' ||
+          !['OPEN', 'FILLED', 'IN_PROGRESS', 'COMPLETED_PENDING_APPROVAL', 'SETTLED'].includes(shift.status))
+      ) {
+        throw new NotFoundException('Shift not found');
+      }
       const { applications, ...rest } = shift as any;
       return {
         ...rest,
@@ -1153,6 +1166,12 @@ export class ShiftsController {
       include: { venue: true, applications: { include: { worker: true } } },
     });
     if (!shift || !biz || shift.businessId !== biz.id) throw new NotFoundException('Shift not found');
+    if (biz.kycStatus !== 'VERIFIED') {
+      throw new ForbiddenException('Business verification (GST KYC) is required before requesting backup');
+    }
+    if (shift.moderationStatus !== 'APPROVED' || !['OPEN', 'FILLED', 'IN_PROGRESS'].includes(shift.status)) {
+      throw new BadRequestException(`Cannot request backup for shift in status ${shift.status} (${shift.moderationStatus})`);
+    }
 
     const standbyWorkers = shift.applications.filter((a) => a.status === 'STANDBY');
     const nearbyVerified = await this.prisma.workerProfile.findMany({

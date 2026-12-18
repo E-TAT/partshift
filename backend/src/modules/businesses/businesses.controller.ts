@@ -69,7 +69,6 @@ export class BusinessesController {
         ...(body.companyName ? { companyName: body.companyName } : {}),
         ...(body.gstin ? { gstin: body.gstin.toUpperCase() } : {}),
         ...(body.businessType ? { businessType: body.businessType } : {}),
-        ...(body.proTier !== undefined ? { proTier: body.proTier } : {}),
       },
     });
   }
@@ -86,10 +85,14 @@ export class BusinessesController {
     }
 
     const certUrl = (body.certImageUrl || '').trim();
-    if (process.env.NODE_ENV === 'production' && !certUrl.startsWith('/api/v1/storage/kyc/')) {
+    const ownVaultPrefix = `/api/v1/storage/kyc/${user.userId}/`;
+    if (process.env.NODE_ENV === 'production' && !certUrl.startsWith(ownVaultPrefix)) {
       throw new BadRequestException(
-        'Upload your GST registration certificate to the encrypted KYC vault before submitting',
+        'Upload your GST registration certificate to your encrypted KYC vault before submitting',
       );
+    }
+    if (certUrl.startsWith('/api/v1/storage/kyc/') && !certUrl.startsWith(ownVaultPrefix)) {
+      throw new BadRequestException('KYC evidence URL must belong to your own account');
     }
 
     const resolvedCertUrl = certUrl || 'https://sandbox-storage.partshift.local/kyc/gst-cert.jpg';
@@ -148,6 +151,15 @@ export class BusinessesController {
     if (!body.name || !body.address || body.lat === undefined || body.lng === undefined) {
       throw new BadRequestException('name, address, lat, and lng are required');
     }
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      throw new BadRequestException('Valid venue GPS coordinates (lat, lng) are required');
+    }
+    const radius = body.geofenceRadiusM !== undefined ? Number(body.geofenceRadiusM) : 100;
+    if (!Number.isFinite(radius) || radius < 25 || radius > 2000) {
+      throw new BadRequestException('geofenceRadiusM must be between 25 and 2000 meters');
+    }
 
     return this.prisma.venue.create({
       data: {
@@ -155,9 +167,9 @@ export class BusinessesController {
         name: body.name,
         address: body.address,
         cityId: body.cityId || null,
-        lat: Number(body.lat),
-        lng: Number(body.lng),
-        geofenceRadiusM: body.geofenceRadiusM || 100,
+        lat,
+        lng,
+        geofenceRadiusM: Math.round(radius),
       },
       include: { city: true },
     });
