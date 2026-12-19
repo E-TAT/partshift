@@ -13,7 +13,7 @@ import {
 import * as path from 'path';
 import { Response } from 'express';
 import { v4 as uuid } from 'uuid';
-import { AuthUser, CurrentUser, JwtAuthGuard } from '../../common/auth.guard';
+import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
 import { VaultService } from './vault.service';
 
 const ALLOWED_KYC_MIMES = new Set([
@@ -61,6 +61,7 @@ export class StorageController {
   private readonly vault = new VaultService();
 
   @Post('kyc-upload')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async uploadKycImage(
     @CurrentUser() user: AuthUser,
     @Body()
@@ -118,6 +119,7 @@ export class StorageController {
   }
 
   @Get('kyc/:ownerId/:fileName')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async getKycImage(
     @CurrentUser() user: AuthUser,
     @Param('ownerId') ownerId: string,
@@ -133,12 +135,16 @@ export class StorageController {
       ownerId === '.' ||
       ownerId === '..' ||
       ownerId.includes('/') ||
-      ownerId.includes('\\')
+      ownerId.includes('\\') ||
+      !/^[a-zA-Z0-9_-]{1,80}$/.test(ownerId)
     ) {
       throw new BadRequestException('Invalid ownerId');
     }
 
     const safeName = path.basename(fileName);
+    if (!/^[a-zA-Z0-9._-]{1,120}$/.test(safeName)) {
+      throw new BadRequestException('Invalid fileName');
+    }
     const result = await this.vault.getDecryptedObject(ownerId, safeName);
     if (!result) {
       return res.status(HttpStatus.GONE).json({

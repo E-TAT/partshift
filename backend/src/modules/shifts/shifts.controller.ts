@@ -15,6 +15,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
 import { haversineDistanceMeters } from '../../common/geo.util';
+import { sanitizeText } from '../../common/input-sanitize.util';
 import { AiClientService } from '../../integrations/ai-client.service';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
@@ -109,8 +110,9 @@ export class ShiftsController {
 
   @UseGuards(JwtAuthGuard)
   @Get('geocode')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async geocodeAddress(@Query('q') query?: string) {
-    const q = (query || '').trim();
+    const q = sanitizeText(query, 'q', { maxLength: 160 });
     if (!q) {
       return { query: '', results: [] };
     }
@@ -445,9 +447,19 @@ export class ShiftsController {
     });
     if (!venue) throw new BadRequestException('Venue does not belong to your business');
 
-    const timezone = (body.timezone || 'Asia/Kolkata').trim();
+    const timezone = sanitizeText(body.timezone || 'Asia/Kolkata', 'timezone', { required: true, maxLength: 64 });
     if (!isValidTimeZone(timezone)) {
       throw new BadRequestException(`Invalid timezone "${timezone}"`);
+    }
+
+    const title = sanitizeText(body.title, 'title', { required: true, maxLength: 140 });
+    const roleName = sanitizeText(body.roleName, 'roleName', { required: true, maxLength: 80 });
+    const description = sanitizeText(body.description, 'description', { required: true, maxLength: 4000 });
+    const dressCode = sanitizeText(body.dressCode, 'dressCode', { maxLength: 200 });
+    const templateName = sanitizeText(body.templateName, 'templateName', { maxLength: 80 });
+    const payType = (body.payType || 'HOURLY').toUpperCase() as 'HOURLY' | 'FIXED';
+    if (!['HOURLY', 'FIXED'].includes(payType)) {
+      throw new BadRequestException('payType must be HOURLY or FIXED');
     }
 
     const headcount = Number(body.requiredHeadcount);
@@ -484,10 +496,10 @@ export class ShiftsController {
 
     const minFloor = category?.minHourlyWage ?? 120;
     const moderation = await this.aiClient.screenShiftPost({
-      title: body.title,
-      description: body.description,
-      payRate: Number(body.payRate),
-      payType: body.payType || 'HOURLY',
+      title,
+      description,
+      payRate,
+      payType,
       minWageFloor: minFloor,
       durationHours,
     });
@@ -513,22 +525,22 @@ export class ShiftsController {
         venueId: venue.id,
         cityId: venue.cityId,
         categoryId: category?.id || null,
-        title: body.title,
-        roleName: body.roleName,
-        description: body.description,
-        dressCode: body.dressCode || category?.defaultDress || 'Smart Casual',
+        title,
+        roleName,
+        description,
+        dressCode: dressCode || category?.defaultDress || 'Smart Casual',
         requiredHeadcount: Math.floor(headcount),
         startAt,
         endAt,
         timezone,
-        payType: body.payType || 'HOURLY',
-        payRate: Number(body.payRate),
+        payType,
+        payRate,
         instantBook: Boolean(body.instantBook),
         isSurge: Boolean(body.isSurge),
         status: shiftStatus,
         moderationStatus: modStatus,
         moderationReason: moderation.reasons.join('; ') || null,
-        templateName: body.templateName || null,
+        templateName: templateName || null,
       },
       include: { venue: true, category: true },
     });
@@ -697,6 +709,7 @@ export class ShiftsController {
 
   @UseGuards(JwtAuthGuard)
   @Get(':id')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async getShift(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     if (user.role === 'WORKER') {
       const worker = await this.prisma.workerProfile.findUnique({
@@ -763,7 +776,14 @@ export class ShiftsController {
     if (!shift) throw new NotFoundException('Shift not found');
 
     if (user.role === 'BUSINESS' && shift.business.userId !== user.userId) {
-      const { applications: _apps, payments: _pays, ...publicShift } = shift;
+      if (
+        shift.moderationStatus !== 'APPROVED' ||
+        shift.business.kycStatus !== 'VERIFIED' ||
+        !['OPEN', 'FILLED', 'IN_PROGRESS', 'COMPLETED_PENDING_APPROVAL', 'SETTLED'].includes(shift.status)
+      ) {
+        throw new NotFoundException('Shift not found');
+      }
+      const { applications: _apps, payments: _pays, moderationReason: _modReason, ...publicShift } = shift;
       return {
         ...publicShift,
         remainingSpots: Math.max(0, shift.requiredHeadcount - shift.filledHeadcount),
@@ -1087,15 +1107,17 @@ export class ShiftsController {
 
   @UseGuards(JwtAuthGuard)
   @Post(':id/report')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async reportShift(
     @CurrentUser() user: AuthUser,
     @Param('id') shiftId: string,
     @Body() body: { reasonCategory: string; details?: string },
   ) {
-    const reasonCategory = (body?.reasonCategory || '').trim();
-    if (!reasonCategory) {
-      throw new BadRequestException('reasonCategory is required');
-    }
+    const reasonCategory = sanitizeText(body?.reasonCategory, 'reasonCategory', {
+      required: true,
+      maxLength: 80,
+    });
+    const details = sanitizeText(body?.details, 'details', { maxLength: 1000 });
 
     const shift = await this.prisma.shift.findUnique({ where: { id: shiftId } });
     if (!shift) throw new NotFoundException('Shift not found');
@@ -1116,7 +1138,7 @@ export class ShiftsController {
         shiftId,
         reporterUserId: user.userId,
         reasonCategory,
-        details: (body?.details || '').trim(),
+        details,
         status: 'OPEN',
       },
     });

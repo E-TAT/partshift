@@ -7,12 +7,14 @@ import {
   HttpStatus,
   Post,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { v4 as uuid } from 'uuid';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { AccountDeletionService, maskPhoneNumber } from '../auth/account-deletion.service';
 import { isTestingEnabled } from '../../common/testing-config';
-import { verifyAndConsumeOtp } from '../../common/otp-verify.util';
+import { hashOtpCode, verifyAndConsumeOtp } from '../../common/otp-verify.util';
+import { sanitizePhone, sanitizeText } from '../../common/input-sanitize.util';
 
 @Controller('public')
 export class PublicController {
@@ -25,11 +27,12 @@ export class PublicController {
   @Get('auth-config')
   getAuthConfig() {
     const testing = isTestingEnabled();
-    const isLiveOtp = process.env.NODE_ENV === 'production' || process.env.OTP_MODE === 'live';
+    const isProd = process.env.NODE_ENV === 'production';
+    const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
     return {
       testing,
       otpMode: isLiveOtp ? 'live' : 'sandbox',
-      otpProvider: process.env.OTP_PROVIDER || 'sandbox',
+      otpProvider: isProd ? 'configured' : process.env.OTP_PROVIDER || 'sandbox',
     };
   }
 
@@ -89,6 +92,7 @@ export class PublicController {
   }
 
   @Post('support')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async createSupportTicket(
     @Body()
     body: {
@@ -99,14 +103,10 @@ export class PublicController {
       userId?: string;
     },
   ) {
-    const name = (body?.name || '').trim();
-    const contact = (body?.contact || '').trim();
-    const topic = (body?.topic || 'General Support').trim();
-    const message = (body?.message || '').trim();
-
-    if (!name || !contact || !message) {
-      throw new BadRequestException('name, contact, and message are required');
-    }
+    const name = sanitizeText(body?.name, 'name', { required: true, maxLength: 100 });
+    const contact = sanitizeText(body?.contact, 'contact', { required: true, maxLength: 120 });
+    const topic = sanitizeText(body?.topic || 'General Support', 'topic', { maxLength: 60 }) || 'General Support';
+    const message = sanitizeText(body?.message, 'message', { required: true, maxLength: 2000 });
 
     const referenceCode = `PS-SUP-${uuid().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
     const ticket = await this.prisma.supportTicket.create({
@@ -130,11 +130,9 @@ export class PublicController {
   }
 
   @Post('account-deletion/otp')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async sendAccountDeletionOtp(@Body() body: { phone: string }) {
-    const phone = (body?.phone || '').trim();
-    if (!phone || phone.length < 10) {
-      throw new BadRequestException('Valid phone number is required');
-    }
+    const phone = sanitizePhone(body?.phone);
 
     const cooldownSec = Math.max(0, Number(process.env.OTP_RESEND_COOLDOWN_SEC ?? 30));
     if (cooldownSec > 0) {
@@ -178,7 +176,7 @@ export class PublicController {
     await this.prisma.otpCode.create({
       data: {
         phone,
-        code: otp,
+        code: hashOtpCode(phone, otp),
         role: null,
         channel: dispatch.channel,
         attempts: 0,
@@ -200,14 +198,16 @@ export class PublicController {
   }
 
   @Post('account-deletion/submit')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   async submitPublicAccountDeletion(
     @Body() body: { phone: string; otp: string; reason?: string },
   ) {
-    const phone = (body?.phone || '').trim();
-    const otp = (body?.otp || '').trim();
-    if (!phone || !otp) {
+    if (!body?.phone || !body?.otp) {
       throw new BadRequestException('phone and otp are required');
     }
+    const phone = sanitizePhone(body.phone);
+    const otp = sanitizeText(body.otp, 'otp', { required: true, minLength: 4, maxLength: 10 });
+    const reason = sanitizeText(body?.reason, 'reason', { maxLength: 500 });
 
     const isProd = process.env.NODE_ENV === 'production';
     const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
@@ -218,7 +218,7 @@ export class PublicController {
     return this.accountDeletion.requestDeletion({
       phone,
       source: 'WEB_PLAY_FORM',
-      reason: body?.reason,
+      reason: reason || undefined,
     });
   }
 }

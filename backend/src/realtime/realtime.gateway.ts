@@ -29,7 +29,7 @@ function getAllowedWsOrigins(): string[] {
       if (!origin || allowed.includes(origin)) {
         callback(null, true);
       } else {
-        callback(new Error(`WebSocket origin ${origin} not allowed`), false);
+        callback(null, false);
       }
     },
     credentials: true,
@@ -57,7 +57,7 @@ export class RealtimeGateway implements OnGatewayConnection {
     }
 
     try {
-      const user = jwt.verify(token, JWT_SECRET) as AuthUser;
+      const user = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as AuthUser;
       if (!user?.userId) {
         client.disconnect(true);
         return;

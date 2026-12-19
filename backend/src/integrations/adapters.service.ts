@@ -387,7 +387,8 @@ export class AdaptersService {
     }
 
     if (process.env.NODE_ENV !== 'test') {
-      console.log(`[OTP-SANDBOX] To=${phone} OTP=${otp}`);
+      const maskedPhone = phone.length > 4 ? `••••${phone.slice(-4)}` : '••••';
+      console.log(`[OTP-SANDBOX] To=${maskedPhone} OTP=${otp}`);
     }
     return { dispatched: true, channel: 'SANDBOX_SMS', devOtp: otp };
   }

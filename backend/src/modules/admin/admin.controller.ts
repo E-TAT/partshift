@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
+import { sanitizeText } from '../../common/input-sanitize.util';
 import { AiClientService } from '../../integrations/ai-client.service';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { SchedulerService } from '../scheduler/scheduler.service';
@@ -170,10 +171,10 @@ export class AdminController {
     const report = await this.prisma.shiftReport.findUnique({ where: { id } });
     if (!report) throw new NotFoundException('Shift report not found');
 
-    const resolutionNote = (body?.resolutionNote || '').trim();
-    if (!resolutionNote) {
-      throw new BadRequestException('resolutionNote is required');
-    }
+    const resolutionNote = sanitizeText(body?.resolutionNote, 'resolutionNote', {
+      required: true,
+      maxLength: 1000,
+    });
 
     const nextStatus = body?.status || (body?.blockShift ? 'ACTIONED' : 'REVIEWED');
 
@@ -247,7 +248,7 @@ export class AdminController {
     const sub = await this.prisma.kycSubmission.findUnique({ where: { id } });
     if (!sub) throw new NotFoundException('KYC submission not found');
 
-    const cleanNote = (body?.note || '').trim();
+    const cleanNote = sanitizeText(body?.note, 'note', { maxLength: 1000 });
     if (body.decision === 'REJECTED' && !cleanNote) {
       throw new BadRequestException('A rejection reason note is required when rejecting KYC');
     }
@@ -314,6 +315,7 @@ export class AdminController {
   }
 
   @Post('disputes')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async createDispute(
     @CurrentUser() user: AuthUser,
     @Body() body: { applicationId: string; category: string; description: string },
@@ -321,6 +323,19 @@ export class AdminController {
     if (!body?.applicationId) {
       throw new BadRequestException('applicationId is required');
     }
+    const allowedCategories = new Set([
+      'ATTENDANCE_MISMATCH',
+      'NO_SHOW',
+      'PAYMENT_HOLD',
+      'CONDUCT',
+    ]);
+    const category = sanitizeText(body.category, 'category', { required: true, maxLength: 40 }).toUpperCase();
+    if (!allowedCategories.has(category)) {
+      throw new BadRequestException(
+        'Invalid dispute category; expected ATTENDANCE_MISMATCH, NO_SHOW, PAYMENT_HOLD, or CONDUCT',
+      );
+    }
+    const description = sanitizeText(body.description, 'description', { required: true, maxLength: 2000 });
 
     const application = await this.prisma.shiftApplication.findUnique({
       where: { id: body.applicationId },
@@ -345,8 +360,8 @@ export class AdminController {
       data: {
         applicationId: body.applicationId,
         raisedByUserId: user.userId,
-        category: body.category,
-        description: body.description,
+        category,
+        description,
       },
     });
   }
@@ -358,6 +373,10 @@ export class AdminController {
     @Param('id') id: string,
     @Body() body: { resolutionNote: string; issueStrike?: boolean; suspendWorker?: boolean },
   ) {
+    const resolutionNote = sanitizeText(body?.resolutionNote, 'resolutionNote', {
+      required: true,
+      maxLength: 2000,
+    });
     const dispute = await this.prisma.dispute.findUnique({
       where: { id },
       include: { application: { include: { worker: true } } },
@@ -371,7 +390,7 @@ export class AdminController {
       where: { id },
       data: {
         status: 'RESOLVED',
-        resolutionNote: body.resolutionNote,
+        resolutionNote,
         strikeIssued: Boolean(body.issueStrike),
         resolvedBy: admin.userId,
         resolvedAt: new Date(),
@@ -410,15 +429,28 @@ export class AdminController {
       zeroFeeTrialDays?: number;
     },
   ) {
+    const name = sanitizeText(body?.name, 'name', { required: true, maxLength: 120 });
+    const feePercent = Number(body?.feePercent);
+    const minWageFloor = Number(body?.minWageFloor);
+    const zeroFeeTrialDays = Number(body?.zeroFeeTrialDays ?? 0);
+    if (!Number.isFinite(feePercent) || feePercent < 0 || feePercent > 100) {
+      throw new BadRequestException('feePercent must be between 0 and 100');
+    }
+    if (!Number.isFinite(minWageFloor) || minWageFloor < 0 || minWageFloor > 50000) {
+      throw new BadRequestException('minWageFloor must be between 0 and 50000');
+    }
+    if (!Number.isFinite(zeroFeeTrialDays) || zeroFeeTrialDays < 0 || zeroFeeTrialDays > 365) {
+      throw new BadRequestException('zeroFeeTrialDays must be between 0 and 365');
+    }
     return this.prisma.commissionRule.create({
       data: {
-        name: body.name,
+        name,
         cityId: body.cityId || null,
         categoryId: body.categoryId || null,
         isSurge: Boolean(body.isSurge),
-        feePercent: Number(body.feePercent),
-        minWageFloor: Number(body.minWageFloor),
-        zeroFeeTrialDays: Number(body.zeroFeeTrialDays || 0),
+        feePercent,
+        minWageFloor,
+        zeroFeeTrialDays: Math.round(zeroFeeTrialDays),
       },
     });
   }
@@ -426,14 +458,21 @@ export class AdminController {
   @Post('cities')
   @Roles('ADMIN')
   async upsertCity(@Body() body: { name: string; state: string; lat: number; lng: number; isActive?: boolean }) {
+    const name = sanitizeText(body?.name, 'name', { required: true, maxLength: 80 });
+    const state = sanitizeText(body?.state, 'state', { required: true, maxLength: 80 });
+    const lat = Number(body?.lat);
+    const lng = Number(body?.lng);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      throw new BadRequestException('Valid city GPS coordinates (lat, lng) are required');
+    }
     return this.prisma.city.upsert({
-      where: { name: body.name },
-      update: { isActive: body.isActive ?? true, state: body.state },
+      where: { name },
+      update: { isActive: body.isActive ?? true, state },
       create: {
-        name: body.name,
-        state: body.state,
-        lat: Number(body.lat),
-        lng: Number(body.lng),
+        name,
+        state,
+        lat,
+        lng,
         isActive: body.isActive ?? true,
       },
     });
@@ -444,19 +483,26 @@ export class AdminController {
   async upsertCategory(
     @Body() body: { slug: string; name: string; minHourlyWage: number; defaultDress: string; isActive?: boolean },
   ) {
+    const slug = sanitizeText(body?.slug, 'slug', { required: true, maxLength: 60 }).toLowerCase();
+    const name = sanitizeText(body?.name, 'name', { required: true, maxLength: 80 });
+    const defaultDress = sanitizeText(body?.defaultDress, 'defaultDress', { required: true, maxLength: 200 });
+    const minHourlyWage = Number(body?.minHourlyWage);
+    if (!Number.isFinite(minHourlyWage) || minHourlyWage <= 0 || minHourlyWage > 50000) {
+      throw new BadRequestException('minHourlyWage must be a positive number');
+    }
     return this.prisma.category.upsert({
-      where: { slug: body.slug },
+      where: { slug },
       update: {
-        name: body.name,
-        minHourlyWage: Number(body.minHourlyWage),
-        defaultDress: body.defaultDress,
+        name,
+        minHourlyWage,
+        defaultDress,
         isActive: body.isActive ?? true,
       },
       create: {
-        slug: body.slug,
-        name: body.name,
-        minHourlyWage: Number(body.minHourlyWage),
-        defaultDress: body.defaultDress,
+        slug,
+        name,
+        minHourlyWage,
+        defaultDress,
         isActive: body.isActive ?? true,
       },
     });

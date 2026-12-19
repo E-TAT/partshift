@@ -307,6 +307,7 @@ export function OtpAuthFlow({
               id={`${inputIdPrefix}-phone`}
               type="tel"
               autoComplete="tel"
+              maxLength={20}
               disabled={otpSent}
               value={phone}
               onChange={(e) => {
@@ -477,13 +478,18 @@ export function OtpAuthFlow({
                 >
                   Enter Worker
                 </button>
-                <span aria-hidden="true">•</span>
-                <Link
-                  href="/test-area"
-                  className="min-h-[44px] inline-flex items-center px-2 text-light-primary dark:text-dark-primary font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
-                >
-                  Open Test Area
-                </Link>
+                {(demoMode || process.env.NODE_ENV !== 'production') && (
+                  <>
+                    <span aria-hidden="true">•</span>
+                    <Link
+                      href="/test-area"
+                      prefetch={false}
+                      className="min-h-[44px] inline-flex items-center px-2 text-light-primary dark:text-dark-primary font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
+                    >
+                      Open Test Area
+                    </Link>
+                  </>
+                )}
               </>
             )}
           </div>

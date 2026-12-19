@@ -158,6 +158,7 @@ export default function SupportPage() {
                 <input
                   id="sup-name"
                   required
+                  maxLength={100}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
@@ -170,6 +171,7 @@ export default function SupportPage() {
                 <input
                   id="sup-contact"
                   required
+                  maxLength={120}
                   value={contact}
                   onChange={(e) => setContact(e.target.value)}
                   placeholder="+91... or name@example.com"
@@ -200,6 +202,7 @@ export default function SupportPage() {
                 <textarea
                   id="sup-msg"
                   required
+                  maxLength={2000}
                   rows={4}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}

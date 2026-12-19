@@ -210,11 +210,11 @@ function HomePageContent() {
               <Link href="/support" onClick={() => setMobileMenuOpen(false)} className="min-h-[44px] px-3 rounded-xl border border-light-outline dark:border-dark-outline inline-flex items-center justify-center">
                 Help &amp; Support
               </Link>
-              <Link href="/admin-login" onClick={() => setMobileMenuOpen(false)} className="min-h-[44px] px-3 rounded-xl border border-light-outline dark:border-dark-outline inline-flex items-center justify-center">
-                Ops Sign-In
+              <Link href="/privacy" onClick={() => setMobileMenuOpen(false)} className="min-h-[44px] px-3 rounded-xl border border-light-outline dark:border-dark-outline inline-flex items-center justify-center">
+                Privacy Policy
               </Link>
-              <Link href="/test-area" onClick={() => setMobileMenuOpen(false)} className="min-h-[44px] px-3 rounded-xl border border-light-outline dark:border-dark-outline inline-flex items-center justify-center">
-                Test Area
+              <Link href="/terms" onClick={() => setMobileMenuOpen(false)} className="min-h-[44px] px-3 rounded-xl border border-light-outline dark:border-dark-outline inline-flex items-center justify-center">
+                Terms of Service
               </Link>
             </div>
           </div>

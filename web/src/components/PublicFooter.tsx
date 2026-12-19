@@ -51,18 +51,6 @@ export function PublicFooter() {
           >
             Delete Account
           </Link>
-          <Link
-            href="/admin-login"
-            className="min-h-[44px] inline-flex items-center hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
-          >
-            Ops Sign-In
-          </Link>
-          <Link
-            href="/test-area"
-            className="min-h-[44px] inline-flex items-center hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
-          >
-            Test Area
-          </Link>
         </nav>
       </div>
     </footer>

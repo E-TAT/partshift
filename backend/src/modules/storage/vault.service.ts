@@ -12,6 +12,7 @@ const IV_LENGTH = 12;
 const AUTH_TAG_LENGTH = 16;
 const HEADER_LENGTH = MAGIC_PREFIX.length + IV_LENGTH + AUTH_TAG_LENGTH;
 const DEV_FALLBACK_KEY = 'partshift-dev-kyc-vault-key-change-in-production';
+const EXAMPLE_HEX_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 export const UPLOAD_ROOT = path.resolve(process.cwd(), 'uploads', 'kyc');
 
 function isPlaceholderValue(val?: string | null): boolean {
@@ -20,6 +21,9 @@ function isPlaceholderValue(val?: string | null): boolean {
   if (!trimmed) return true;
   return (
     trimmed === DEV_FALLBACK_KEY ||
+    trimmed.toLowerCase() === EXAMPLE_HEX_KEY ||
+    trimmed === 'partshift_minio' ||
+    trimmed === 'partshift_minio_secret' ||
     /replace_with|<[^>]+>|change_me|your-|dev_jwt/i.test(trimmed)
   );
 }

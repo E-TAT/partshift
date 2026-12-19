@@ -1,44 +1,69 @@
 from datetime import date, datetime, timedelta
+import hmac
 import math
+import os
 import re
 from typing import List, Optional
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import FastAPI, Query, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
-app = FastAPI(title="PartShift AI & Trust Layer", version="1.0.0")
+IS_PROD = os.getenv("NODE_ENV", "").lower() == "production" or os.getenv("ENV", "").lower() == "production"
+
+app = FastAPI(
+    title="PartShift AI & Trust Layer",
+    version="1.0.0",
+    docs_url=None if IS_PROD else "/docs",
+    redoc_url=None if IS_PROD else "/redoc",
+    openapi_url=None if IS_PROD else "/openapi.json",
+)
+
+
+@app.middleware("http")
+async def security_headers_and_internal_auth(request: Request, call_next):
+    internal_key = os.getenv("AI_INTERNAL_KEY", "").strip()
+    if internal_key and request.url.path != "/health":
+        supplied = request.headers.get("x-internal-key", "")
+        if not hmac.compare_digest(supplied, internal_key):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized internal AI request"})
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 class ShiftScreenRequest(BaseModel):
-    title: str
-    description: str
-    payRate: float
-    payType: str = "HOURLY"
-    minWageFloor: float = 120.0
-    durationHours: float = 4.0
+    title: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(..., min_length=1, max_length=5000)
+    payRate: float = Field(..., gt=0, le=100000)
+    payType: str = Field(default="HOURLY", max_length=20)
+    minWageFloor: float = Field(default=120.0, ge=0, le=50000)
+    durationHours: float = Field(default=4.0, gt=0, le=48)
 
 
 class CandidateScoreRequest(BaseModel):
-    workerId: str
-    distanceMeters: float
-    reliabilityScore: float
-    completedShifts: int
-    skills: List[str]
-    roleName: str
+    workerId: str = Field(..., min_length=1, max_length=120)
+    distanceMeters: float = Field(..., ge=0, le=2000000)
+    reliabilityScore: float = Field(..., ge=0, le=100)
+    completedShifts: int = Field(..., ge=0, le=100000)
+    skills: List[str] = Field(default_factory=list, max_length=50)
+    roleName: str = Field(..., min_length=1, max_length=120)
     verifiedBadge: bool
 
 
 class KycOcrRequest(BaseModel):
-    docType: str
-    dob: Optional[str] = "2000-01-01"
+    docType: str = Field(..., min_length=1, max_length=32)
+    dob: Optional[str] = Field(default="2000-01-01", max_length=32)
 
 
 class ReliabilityInput(BaseModel):
-    completedShifts: int
-    lateCheckIns: int
-    cancellationsUnder24h: int
-    noShows: int
-    avgBusinessRating: float
-    distanceKm: float = 5.0
+    completedShifts: int = Field(..., ge=0, le=100000)
+    lateCheckIns: int = Field(..., ge=0, le=10000)
+    cancellationsUnder24h: int = Field(..., ge=0, le=10000)
+    noShows: int = Field(..., ge=0, le=10000)
+    avgBusinessRating: float = Field(..., ge=0, le=5)
+    distanceKm: float = Field(default=5.0, ge=0, le=2000)
 
 
 @app.get("/health")
@@ -140,7 +165,10 @@ def compute_reliability(req: ReliabilityInput):
 
 
 @app.get("/ai/forecast/surge")
-def forecast_surge(city: str = "Bengaluru", historical_shift_count: int = 0):
+def forecast_surge(
+    city: str = Query(default="Bengaluru", min_length=1, max_length=80),
+    historical_shift_count: int = Query(default=0, ge=0, le=1000000),
+):
     if historical_shift_count < 10:
         return {
             "city": city,

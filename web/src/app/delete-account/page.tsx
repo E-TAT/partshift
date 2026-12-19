@@ -201,6 +201,7 @@ export default function DeleteAccountPage() {
                         id="del-phone"
                         type="tel"
                         required
+                        maxLength={20}
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         aria-describedby={error ? 'del-error' : undefined}
@@ -280,6 +281,7 @@ export default function DeleteAccountPage() {
                     <textarea
                       id="del-reason"
                       rows={2}
+                      maxLength={500}
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
                       placeholder="Tell us why you are deleting your account"

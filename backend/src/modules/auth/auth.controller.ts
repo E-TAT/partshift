@@ -15,6 +15,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
+import { Throttle } from '@nestjs/throttler';
 import { CookieOptions, Request, Response } from 'express';
 import * as jwt from 'jsonwebtoken';
 import { v4 as uuid } from 'uuid';
@@ -25,11 +26,13 @@ import {
   JWT_REFRESH_SECRET,
   JWT_SECRET,
   JwtAuthGuard,
+  Roles,
 } from '../../common/auth.guard';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { AccountDeletionService, maskPhoneNumber } from './account-deletion.service';
 import { isTestingEnabled } from '../../common/testing-config';
-import { verifyAndConsumeOtp } from '../../common/otp-verify.util';
+import { hashOtpCode, verifyAndConsumeOtp } from '../../common/otp-verify.util';
+import { sanitizePhone, sanitizeText } from '../../common/input-sanitize.util';
 
 const ACCESS_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
 const REFRESH_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -117,11 +120,9 @@ export class AuthController {
   }
 
   @Post('otp/send')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async sendOtp(@Body() body: { phone: string; role?: 'WORKER' | 'BUSINESS' | 'ADMIN' }) {
-    const phone = (body.phone || '').trim();
-    if (!phone || phone.length < 10) {
-      throw new BadRequestException('Valid phone number is required');
-    }
+    const phone = sanitizePhone(body?.phone);
 
     await this.assertRoleAndAdminEligibility(phone, body.role);
 
@@ -167,7 +168,7 @@ export class AuthController {
     await this.prisma.otpCode.create({
       data: {
         phone,
-        code: otp,
+        code: hashOtpCode(phone, otp),
         role: body.role || null,
         channel: dispatch.channel,
         attempts: 0,
@@ -212,7 +213,7 @@ export class AuthController {
             ? {
                 workerProfile: {
                   create: {
-                    fullName: body.fullName || 'New Worker',
+                    fullName: sanitizeText(body.fullName, 'fullName', { maxLength: 120 }) || 'New Worker',
                   },
                 },
               }
@@ -221,7 +222,8 @@ export class AuthController {
             ? {
                 businessProfile: {
                   create: {
-                    companyName: body.companyName || 'New Business Partner',
+                    companyName:
+                      sanitizeText(body.companyName, 'companyName', { maxLength: 140 }) || 'New Business Partner',
                     zeroFeeUntil: new Date(Date.now() + 14 * 24 * 3600 * 1000),
                   },
                 },
@@ -276,6 +278,7 @@ export class AuthController {
   }
 
   @Post('test-area/login')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   async testAreaLogin(
     @Body()
     body: {
@@ -296,10 +299,7 @@ export class AuthController {
       });
     }
 
-    const phone = (body.phone || '').trim();
-    if (!phone || phone.length < 10) {
-      throw new BadRequestException('Valid phone number is required');
-    }
+    const phone = sanitizePhone(body?.phone);
 
     const suppliedOtp = body.otp?.trim();
     if (suppliedOtp && !/^\d{4,6}$/.test(suppliedOtp)) {
@@ -312,6 +312,7 @@ export class AuthController {
   }
 
   @Post('otp/verify')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   async verifyOtp(
     @Body()
     body: {
@@ -324,11 +325,11 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const phone = (body.phone || '').trim();
-    const otp = (body.otp || '').trim();
-    if (!phone || !otp) {
+    if (!body?.phone || !body?.otp) {
       throw new BadRequestException('phone and otp are required');
     }
+    const phone = sanitizePhone(body.phone);
+    const otp = sanitizeText(body.otp, 'otp', { required: true, minLength: 4, maxLength: 10 });
 
     const user = await this.assertRoleAndAdminEligibility(phone, body.role);
 
@@ -344,6 +345,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   async refresh(
     @Body() body: { refreshToken?: string },
     @Req() req: Request,
@@ -355,7 +357,7 @@ export class AuthController {
     }
 
     try {
-      const decoded = jwt.verify(rawRefresh, JWT_REFRESH_SECRET) as AuthUser;
+      const decoded = jwt.verify(rawRefresh, JWT_REFRESH_SECRET, { algorithms: ['HS256'] }) as AuthUser;
       const incomingHash = hashRefreshToken(rawRefresh);
 
       const session = decoded.sessionId
@@ -441,7 +443,7 @@ export class AuthController {
         .catch(() => undefined);
     } else if (rawAccess) {
       try {
-        const decoded = jwt.verify(rawAccess, JWT_SECRET) as AuthUser & { jti?: string };
+        const decoded = jwt.verify(rawAccess, JWT_SECRET, { algorithms: ['HS256'] }) as AuthUser & { jti?: string };
         const sessionId = decoded.sessionId || decoded.jti;
         if (sessionId) {
           await this.prisma.session
@@ -459,6 +461,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @Get('sessions')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async listSessions(@CurrentUser() auth: AuthUser) {
     const sessions = await this.prisma.session.findMany({
       where: { userId: auth.userId, expiresAt: { gt: new Date() } },
@@ -480,6 +483,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @Delete('sessions/:id')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async revokeSession(@CurrentUser() auth: AuthUser, @Param('id') id: string) {
     await this.prisma.session.deleteMany({
       where: { id, userId: auth.userId },
@@ -489,6 +493,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @Get('me')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async me(@CurrentUser() auth: AuthUser) {
     const user = await this.prisma.user.findUnique({
       where: { id: auth.userId },
@@ -499,17 +504,19 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @Post('account-deletion')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async requestAccountDeletion(
     @CurrentUser() auth: AuthUser,
     @Body() body: { reason?: string },
     @Res({ passthrough: true }) res: Response,
   ) {
+    const reason = sanitizeText(body?.reason, 'reason', { maxLength: 500 });
     const result = await this.accountDeletion.requestDeletion({
       userId: auth.userId,
       phone: auth.phone,
       role: auth.role,
       source: 'IN_APP',
-      reason: body?.reason,
+      reason: reason || undefined,
     });
     clearAuthCookies(res);
     return result;

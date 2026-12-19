@@ -24,6 +24,14 @@ export class AiClientService {
     return process.env.AI_SERVICE_URL || 'http://localhost:8000';
   }
 
+  private getAiHeaders(json = true): Record<string, string> {
+    const headers: Record<string, string> = {};
+    if (json) headers['Content-Type'] = 'application/json';
+    const internalKey = process.env.AI_INTERNAL_KEY?.trim();
+    if (internalKey) headers['x-internal-key'] = internalKey;
+    return headers;
+  }
+
   shouldQueueOnModerationOutage(): boolean {
     const mode = (process.env.MODERATION_FALLBACK_MODE || '').trim().toLowerCase();
     if (mode === 'queue') return true;
@@ -42,7 +50,7 @@ export class AiClientService {
     try {
       const res = await fetch(`${this.getAiBaseUrl()}/ai/moderation/shift-screen`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.getAiHeaders(),
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(2000),
       });
@@ -102,7 +110,7 @@ export class AiClientService {
     try {
       const res = await fetch(`${this.getAiBaseUrl()}/ai/match/score-one`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.getAiHeaders(),
         body: JSON.stringify(input),
         signal: AbortSignal.timeout(1500),
       });
@@ -134,7 +142,7 @@ export class AiClientService {
     try {
       const res = await fetch(`${this.getAiBaseUrl()}/ai/kyc/ocr-liveness`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.getAiHeaders(),
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(2000),
       });
@@ -167,6 +175,7 @@ export class AiClientService {
       const res = await fetch(
         `${this.getAiBaseUrl()}/ai/forecast/surge?city=${encodeURIComponent(cityName)}&historical_shift_count=${historicalShiftCount}`,
         {
+          headers: this.getAiHeaders(false),
           signal: AbortSignal.timeout(2000),
         },
       );

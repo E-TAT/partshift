@@ -1,7 +1,34 @@
+import * as crypto from 'crypto';
 import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { JWT_SECRET } from './auth.guard';
 
 const phoneOtpLocks = new Map<string, Promise<void>>();
+
+function getOtpHmacKey(): string {
+  return process.env.OTP_HASH_SECRET?.trim() || JWT_SECRET;
+}
+
+/**
+ * Computes a keyed HMAC-SHA256 digest for storing and verifying one-time codes
+ * so raw OTPs are never persisted in plaintext at rest.
+ */
+export function hashOtpCode(phone: string, otp: string): string {
+  return crypto
+    .createHmac('sha256', getOtpHmacKey())
+    .update(`${phone.trim()}:${otp.trim()}`)
+    .digest('hex');
+}
+
+function otpDigestMatches(storedValue: string, phone: string, suppliedOtp: string): boolean {
+  const expectedHex = hashOtpCode(phone, suppliedOtp);
+  const a = Buffer.from(storedValue.trim(), 'utf8');
+  const b = Buffer.from(expectedHex, 'utf8');
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Serializes concurrent OTP operations per phone number in-process to prevent
@@ -74,7 +101,7 @@ export async function verifyAndConsumeOtp(
         throw new BadRequestException('Invalid or expired OTP');
       }
 
-      if (latestOtp.code !== otp) {
+      if (!otpDigestMatches(latestOtp.code, phone, otp)) {
         const incremented = await prisma.otpCode.updateMany({
           where: {
             id: latestOtp.id,

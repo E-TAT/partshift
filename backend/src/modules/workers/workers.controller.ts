@@ -3,6 +3,7 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
 import { maskDocNumber } from '../../common/geo.util';
+import { sanitizeStringArray, sanitizeText } from '../../common/input-sanitize.util';
 import { AiClientService } from '../../integrations/ai-client.service';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { VaultService } from '../storage/vault.service';
@@ -107,6 +108,19 @@ export class WorkersController {
     if (body.dob && !isAdult18Plus(body.dob)) {
       throw new BadRequestException('Workers must be 18 years or older to register on PartShift');
     }
+    if (body.workStatus !== undefined && !['STUDENT', 'JOB_SEEKER', 'GIG_FREELANCER'].includes(body.workStatus)) {
+      throw new BadRequestException('Invalid workStatus');
+    }
+    if (body.availability !== undefined && (typeof body.availability !== 'object' || body.availability === null || Array.isArray(body.availability))) {
+      throw new BadRequestException('availability must be an object');
+    }
+    const cleanFullName = body.fullName !== undefined ? sanitizeText(body.fullName, 'fullName', { maxLength: 120 }) : undefined;
+    const cleanBio = body.bio !== undefined ? sanitizeText(body.bio, 'bio', { maxLength: 1000 }) : undefined;
+    const cleanCollege = body.collegeName !== undefined ? sanitizeText(body.collegeName, 'collegeName', { maxLength: 160 }) : undefined;
+    const cleanPreferredArea = body.preferredArea !== undefined ? sanitizeText(body.preferredArea, 'preferredArea', { maxLength: 120 }) : undefined;
+    const cleanSkills = body.skills !== undefined ? sanitizeStringArray(body.skills, 'skills', 25, 60) : undefined;
+    const cleanLanguages = body.languages !== undefined ? sanitizeStringArray(body.languages, 'languages', 15, 40) : undefined;
+
     if (body.homeLat !== undefined) {
       const lat = Number(body.homeLat);
       if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
@@ -123,19 +137,19 @@ export class WorkersController {
     const updated = await this.prisma.workerProfile.update({
       where: { userId: user.userId },
       data: {
-        ...(body.fullName !== undefined ? { fullName: body.fullName } : {}),
-        ...(body.dob !== undefined ? { dob: body.dob } : {}),
+        ...(cleanFullName !== undefined ? { fullName: cleanFullName } : {}),
+        ...(body.dob !== undefined ? { dob: sanitizeText(body.dob, 'dob', { maxLength: 32 }) } : {}),
         ...(body.workStatus !== undefined ? { workStatus: body.workStatus } : {}),
-        ...(body.skills !== undefined ? { skillsJson: JSON.stringify(body.skills) } : {}),
-        ...(body.languages !== undefined ? { languagesJson: JSON.stringify(body.languages) } : {}),
-        ...(body.bio !== undefined ? { bio: body.bio } : {}),
-        ...(body.collegeName !== undefined ? { collegeName: body.collegeName } : {}),
-        ...(body.preferredArea !== undefined ? { preferredArea: body.preferredArea } : {}),
+        ...(cleanSkills !== undefined ? { skillsJson: JSON.stringify(cleanSkills) } : {}),
+        ...(cleanLanguages !== undefined ? { languagesJson: JSON.stringify(cleanLanguages) } : {}),
+        ...(cleanBio !== undefined ? { bio: cleanBio } : {}),
+        ...(cleanCollege !== undefined ? { collegeName: cleanCollege } : {}),
+        ...(cleanPreferredArea !== undefined ? { preferredArea: cleanPreferredArea } : {}),
         ...(body.availability !== undefined
           ? { availabilityJson: JSON.stringify(body.availability) }
           : {}),
-        ...(body.homeLat !== undefined ? { homeLat: body.homeLat } : {}),
-        ...(body.homeLng !== undefined ? { homeLng: body.homeLng } : {}),
+        ...(body.homeLat !== undefined ? { homeLat: Number(body.homeLat) } : {}),
+        ...(body.homeLng !== undefined ? { homeLng: Number(body.homeLng) } : {}),
       },
     });
     return updated;
@@ -156,7 +170,19 @@ export class WorkersController {
       autoApproveIfHighConfidence?: boolean;
     },
   ) {
-    if (!body.docNumber || !body.dob) {
+    if (!['AADHAAR', 'PAN'].includes(body?.docType)) {
+      throw new BadRequestException('docType must be AADHAAR or PAN');
+    }
+    const cleanDocNumber = sanitizeText(body.docNumber, 'docNumber', { required: true, minLength: 8, maxLength: 20 })
+      .replace(/\s+/g, '')
+      .toUpperCase();
+    if (body.docType === 'AADHAAR' && !/^\d{12}$/.test(cleanDocNumber)) {
+      throw new BadRequestException('Aadhaar number must be exactly 12 digits');
+    }
+    if (body.docType === 'PAN' && !/^[A-Z]{5}\d{4}[A-Z]$/.test(cleanDocNumber)) {
+      throw new BadRequestException('PAN must match valid 10-character format (e.g. ABCDE1234F)');
+    }
+    if (!body.dob) {
       throw new BadRequestException('docNumber and dob are required');
     }
     if (!isAdult18Plus(body.dob)) {
@@ -186,8 +212,8 @@ export class WorkersController {
     }
 
     const aiScore = await this.aiClient.scoreKycDocument({ docType: body.docType, dob: body.dob });
-    const maskedNumber = maskDocNumber(body.docType, body.docNumber);
-    const docHash = crypto.createHash('sha256').update(`${body.docType}:${body.docNumber}`).digest('hex');
+    const maskedNumber = maskDocNumber(body.docType, cleanDocNumber);
+    const docHash = crypto.createHash('sha256').update(`${body.docType}:${cleanDocNumber}`).digest('hex');
 
     const resolvedFrontUrl = frontUrl || 'https://sandbox-storage.partshift.local/kyc/front.jpg';
     const resolvedSelfieUrl = selfieUrl || 'https://sandbox-storage.partshift.local/kyc/selfie.jpg';
@@ -231,6 +257,19 @@ export class WorkersController {
     if (!body.upiVpa && (!body.bankAccountLast4 || !body.bankIfsc)) {
       throw new BadRequestException('Provide a UPI VPA or Bank Account details');
     }
+    const cleanLast4 = body.bankAccountLast4
+      ? sanitizeText(body.bankAccountLast4, 'bankAccountLast4', { maxLength: 4 })
+      : undefined;
+    const cleanIfsc = body.bankIfsc
+      ? sanitizeText(body.bankIfsc, 'bankIfsc', { maxLength: 11 }).toUpperCase()
+      : undefined;
+    if (cleanLast4 && !/^\d{4}$/.test(cleanLast4)) {
+      throw new BadRequestException('bankAccountLast4 must be 4 digits');
+    }
+    if (cleanIfsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+      throw new BadRequestException('bankIfsc must match valid 11-character Indian IFSC format');
+    }
+
     let verified = true;
     if (body.upiVpa) {
       const check = await this.adapters.verifyUpiVpa(body.upiVpa);
@@ -243,8 +282,8 @@ export class WorkersController {
       where: { userId: user.userId },
       data: {
         ...(body.upiVpa ? { upiVpa: body.upiVpa.trim() } : {}),
-        ...(body.bankAccountLast4 ? { bankAccountLast4: body.bankAccountLast4 } : {}),
-        ...(body.bankIfsc ? { bankIfsc: body.bankIfsc.toUpperCase() } : {}),
+        ...(cleanLast4 ? { bankAccountLast4: cleanLast4 } : {}),
+        ...(cleanIfsc ? { bankIfsc: cleanIfsc } : {}),
         payoutVerified: verified,
       },
     });

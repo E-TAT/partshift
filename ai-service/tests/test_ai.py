@@ -61,3 +61,27 @@ def test_candidate_scoring_and_city_evidence_gated_forecast():
     assert sufficient.status_code == 200
     assert sufficient.json()["evidenceStatus"] == "SUFFICIENT_CITY_DATA"
     assert len(sufficient.json()["forecasts"]) == 7
+
+
+def test_input_bounds_and_internal_key_protection(monkeypatch):
+    bad = client.post(
+        "/ai/moderation/shift-screen",
+        json={
+            "title": "Test",
+            "description": "Valid description",
+            "payRate": -50,
+            "payType": "HOURLY",
+            "minWageFloor": 120,
+            "durationHours": 4,
+        },
+    )
+    assert bad.status_code == 422
+
+    monkeypatch.setenv("AI_INTERNAL_KEY", "test_internal_secret_key")
+    unauth = client.get("/ai/forecast/surge?city=Bengaluru&historical_shift_count=2")
+    assert unauth.status_code == 401
+    auth = client.get(
+        "/ai/forecast/surge?city=Bengaluru&historical_shift_count=2",
+        headers={"x-internal-key": "test_internal_secret_key"},
+    )
+    assert auth.status_code == 200

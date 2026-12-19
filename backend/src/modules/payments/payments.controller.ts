@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
+import { sanitizeStringArray, sanitizeText } from '../../common/input-sanitize.util';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { SettlementService } from './settlement.service';
 import { PARTSHIFT_BRAND_MARK_DATA_URI } from './brand-mark.constant';
@@ -137,7 +138,7 @@ export class PaymentsController {
 
     return {
       invoiceNumber: payment.invoiceNumber,
-        html: `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(payment.invoiceNumber)}</title>
+      html: `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;"><title>${escapeHtml(payment.invoiceNumber)}</title>
 <style>body{font-family:system-ui,-apple-system,sans-serif;max-width:720px;margin:32px auto;color:#0f172a;padding:0 16px}.brand-bar{display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:18px;border-bottom:2px solid #e2e8f0}.brand-badge{width:40px;height:40px;border-radius:10px;background:#292C30;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}.brand-badge img{width:28px;height:28px;display:block}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #e2e8f0;padding:10px;text-align:left}.right{text-align:right}</style></head>
 <body><div class="brand-bar"><span class="brand-badge"><img src="${PARTSHIFT_BRAND_MARK_DATA_URI}" alt="PARTSHIFT logo"/></span><div><div style="font-size:12px;font-weight:700;letter-spacing:0.06em;color:#16804D">PARTSHIFT</div><h2 style="margin:2px 0 0;font-size:19px">PartShift Technologies — GST Tax Invoice</h2></div></div>
 <p><strong>Invoice #:</strong> ${escapeHtml(payment.invoiceNumber)}<br/>
@@ -156,6 +157,7 @@ export class PaymentsController {
   }
 
   @Get('receipts/:applicationId')
+  @Roles('WORKER', 'BUSINESS', 'ADMIN')
   async getWorkerReceipt(@CurrentUser() user: AuthUser, @Param('applicationId') applicationId: string) {
     const app = await this.prisma.shiftApplication.findUnique({
       where: { id: applicationId },
@@ -208,6 +210,7 @@ export class PaymentsController {
   }
 
   @Post('applications/:appId/review')
+  @Roles('WORKER', 'BUSINESS')
   async submitReview(
     @CurrentUser() user: AuthUser,
     @Param('appId') appId: string,
@@ -217,6 +220,8 @@ export class PaymentsController {
     if (!Number.isFinite(rawRating) || rawRating < 1 || rawRating > 5) {
       throw new BadRequestException('Rating must be between 1 and 5');
     }
+    const cleanComment = sanitizeText(body?.comment, 'comment', { maxLength: 1000 });
+    const cleanTags = body?.tags !== undefined ? sanitizeStringArray(body.tags, 'tags', 10, 40) : [];
 
     const app = await this.prisma.shiftApplication.findUnique({
       where: { id: appId },
@@ -242,16 +247,16 @@ export class PaymentsController {
       where: { applicationId_fromUserId: { applicationId: appId, fromUserId: user.userId } },
       update: {
         rating: boundedRating,
-        comment: body.comment || '',
-        tagsJson: JSON.stringify(body.tags || []),
+        comment: cleanComment,
+        tagsJson: JSON.stringify(cleanTags),
       },
       create: {
         applicationId: appId,
         fromUserId: user.userId,
         toUserId,
         rating: boundedRating,
-        comment: body.comment || '',
-        tagsJson: JSON.stringify(body.tags || []),
+        comment: cleanComment,
+        tagsJson: JSON.stringify(cleanTags),
       },
     });
 

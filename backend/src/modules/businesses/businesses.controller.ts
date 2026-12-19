@@ -12,6 +12,7 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
 import { maskDocNumber } from '../../common/geo.util';
+import { sanitizeText } from '../../common/input-sanitize.util';
 import { VaultService } from '../storage/vault.service';
 
 @Controller('businesses')
@@ -63,12 +64,18 @@ export class BusinessesController {
     ) {
       throw new BadRequestException('Invalid 15-character Indian GSTIN format');
     }
+    const companyName = body.companyName !== undefined
+      ? sanitizeText(body.companyName, 'companyName', { required: true, maxLength: 140 })
+      : undefined;
+    const businessType = body.businessType !== undefined
+      ? sanitizeText(body.businessType, 'businessType', { required: true, maxLength: 60 })
+      : undefined;
     return this.prisma.businessProfile.update({
       where: { userId: user.userId },
       data: {
-        ...(body.companyName ? { companyName: body.companyName } : {}),
+        ...(companyName ? { companyName } : {}),
         ...(body.gstin ? { gstin: body.gstin.toUpperCase() } : {}),
-        ...(body.businessType ? { businessType: body.businessType } : {}),
+        ...(businessType ? { businessType } : {}),
       },
     });
   }
@@ -148,7 +155,9 @@ export class BusinessesController {
   ) {
     const biz = await this.prisma.businessProfile.findUnique({ where: { userId: user.userId } });
     if (!biz) throw new NotFoundException('Business profile not found');
-    if (!body.name || !body.address || body.lat === undefined || body.lng === undefined) {
+    const name = sanitizeText(body?.name, 'name', { required: true, maxLength: 140 });
+    const address = sanitizeText(body?.address, 'address', { required: true, maxLength: 300 });
+    if (body.lat === undefined || body.lng === undefined) {
       throw new BadRequestException('name, address, lat, and lng are required');
     }
     const lat = Number(body.lat);
@@ -164,8 +173,8 @@ export class BusinessesController {
     return this.prisma.venue.create({
       data: {
         businessId: biz.id,
-        name: body.name,
-        address: body.address,
+        name,
+        address,
         cityId: body.cityId || null,
         lat,
         lng,

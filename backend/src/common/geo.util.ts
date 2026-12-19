@@ -18,7 +18,22 @@ export function haversineDistanceMeters(
   return Math.round(EARTH_RADIUS_M * c);
 }
 
-const HMAC_SECRET = process.env.ATTENDANCE_HMAC_SECRET || 'partshift_dev_attendance_secret';
+function getAttendanceHmacSecret(): string {
+  const configured = process.env.ATTENDANCE_HMAC_SECRET?.trim() || '';
+  if (process.env.NODE_ENV === 'production') {
+    if (
+      !configured ||
+      configured.length < 32 ||
+      configured === 'partshift_dev_attendance_secret' ||
+      configured === 'partshift_attendance_hmac_secret_change_me' ||
+      /replace_with|change_me|your-|<[^>]+>/i.test(configured)
+    ) {
+      throw new Error('ATTENDANCE_HMAC_SECRET must be a secure >=32-char secret in production');
+    }
+    return configured;
+  }
+  return configured || 'partshift_dev_attendance_secret';
+}
 
 /**
  * Generates a 60-second rotating dynamic QR signature and 4-digit OTP
@@ -27,7 +42,7 @@ const HMAC_SECRET = process.env.ATTENDANCE_HMAC_SECRET || 'partshift_dev_attenda
 export function generateAttendanceToken(shiftId: string, venueId: string, offsetBucket = 0) {
   const bucket = Math.floor(Date.now() / 60000) + offsetBucket;
   const payload = `${shiftId}:${venueId}:${bucket}`;
-  const hmac = crypto.createHmac('sha256', HMAC_SECRET).update(payload).digest('hex');
+  const hmac = crypto.createHmac('sha256', getAttendanceHmacSecret()).update(payload).digest('hex');
   const otpNum = parseInt(hmac.slice(0, 8), 16) % 10000;
   const otp = otpNum.toString().padStart(4, '0');
   const qrPayload = JSON.stringify({

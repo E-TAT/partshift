@@ -1,22 +1,28 @@
 import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { AllExceptionsFilter } from './common/http-exception.filter';
 import cookieParser = require('cookie-parser');
+
+const EXAMPLE_HEX_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 function assertValidProdSecret(name: string, val: string | undefined, extraInvalid: string[] = []) {
   const clean = (val || '').trim();
   const invalid = new Set([
     '',
+    EXAMPLE_HEX_KEY,
     'partshift_dev_jwt_secret_key',
     'partshift_dev_refresh_secret_key',
     'dev_jwt_secret_change_in_prod_32chars_min',
     'dev_refresh_secret_change_in_prod_32chars',
     'partshift_dev_attendance_secret',
     'partshift_attendance_hmac_secret_change_me',
+    'partshift-dev-kyc-vault-key-change-in-production',
     ...extraInvalid,
   ]);
-  if (invalid.has(clean) || clean.length < 32 || /replace_with|change_me|your-|<[^>]+>/i.test(clean)) {
+  if (invalid.has(clean.toLowerCase()) || invalid.has(clean) || clean.length < 32 || /replace_with|change_me|your-|<[^>]+>/i.test(clean)) {
     throw new Error(`FATAL: ${name} must be set to a secure >=32-char secret in production`);
   }
 }
@@ -26,6 +32,12 @@ function assertProductionSecrets() {
   assertValidProdSecret('JWT_SECRET', process.env.JWT_SECRET);
   assertValidProdSecret('JWT_REFRESH_SECRET', process.env.JWT_REFRESH_SECRET);
   assertValidProdSecret('ATTENDANCE_HMAC_SECRET', process.env.ATTENDANCE_HMAC_SECRET);
+  assertValidProdSecret('KYC_ENCRYPTION_KEY', process.env.KYC_ENCRYPTION_KEY);
+
+  const dbUrl = (process.env.DATABASE_URL || '').trim();
+  if (!dbUrl || /change_me_in_prod|partshift_dev_password/i.test(dbUrl)) {
+    throw new Error('FATAL: DATABASE_URL must use non-default production credentials');
+  }
 }
 
 function extractRequestOrigin(req: any): string | null {
@@ -45,16 +57,37 @@ function extractRequestOrigin(req: any): string | null {
 async function bootstrap() {
   assertProductionSecrets();
 
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+
+  app.useBodyParser('json', { limit: '10mb' });
+  app.useBodyParser('urlencoded', { limit: '100kb', extended: true });
 
   const httpAdapter = app.getHttpAdapter();
   const expressInstance = httpAdapter.getInstance?.();
   if (expressInstance && typeof expressInstance.set === 'function') {
     expressInstance.set('trust proxy', 1);
   }
+  if (expressInstance && typeof expressInstance.disable === 'function') {
+    expressInstance.disable('x-powered-by');
+  }
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          baseUri: ["'none'"],
+          formAction: ["'none'"],
+        },
+      },
+      hsts: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    }),
+  );
   app.use(cookieParser());
+  app.useGlobalFilters(new AllExceptionsFilter());
 
   const allowedOrigins = (process.env.WEB_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000')
     .split(',')
@@ -91,10 +124,13 @@ async function bootstrap() {
       if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
         callback(null, true);
       } else {
-        callback(new Error(`Origin ${origin} not allowed by CORS`), false);
+        callback(null, false);
       }
     },
     credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
+    maxAge: 86400,
   });
 
   app.enableShutdownHooks();

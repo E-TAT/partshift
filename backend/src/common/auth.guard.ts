@@ -77,18 +77,32 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const payload = jwt.verify(token, JWT_SECRET) as AuthUser;
+      const payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as AuthUser;
 
       if (payload.sessionId) {
         const session = await this.prisma.session.findUnique({
           where: { id: payload.sessionId },
-          include: { user: { select: { status: true } } },
+          include: { user: { select: { id: true, role: true, status: true } } },
         });
-        if (!session || session.expiresAt.getTime() < Date.now()) {
+        if (!session || session.userId !== payload.userId || session.expiresAt.getTime() < Date.now()) {
           throw new UnauthorizedException('Session expired or revoked');
         }
         if (session.user.status === 'BANNED' || session.user.status === 'SUSPENDED') {
           throw new ForbiddenException(`Account is ${session.user.status.toLowerCase()}`);
+        }
+        if (session.user.role !== payload.role) {
+          throw new UnauthorizedException('Session role is no longer valid');
+        }
+      } else {
+        const dbUser = await this.prisma.user.findUnique({
+          where: { id: payload.userId },
+          select: { role: true, status: true },
+        });
+        if (!dbUser || dbUser.role !== payload.role) {
+          throw new UnauthorizedException('Invalid session user');
+        }
+        if (dbUser.status === 'BANNED' || dbUser.status === 'SUSPENDED') {
+          throw new ForbiddenException(`Account is ${dbUser.status.toLowerCase()}`);
         }
       }
 

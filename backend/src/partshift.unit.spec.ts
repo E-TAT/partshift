@@ -7,6 +7,8 @@ import { RealtimeGateway } from './realtime/realtime.gateway';
 import { JWT_SECRET } from './common/auth.guard';
 import { isTestingEnabled } from './common/testing-config';
 import { RedisThrottlerStorage } from './common/redis-throttler.storage';
+import { hashOtpCode, verifyAndConsumeOtp } from './common/otp-verify.util';
+import { sanitizePhone, sanitizeText } from './common/input-sanitize.util';
 import {
   generateAttendanceToken,
   haversineDistanceMeters,
@@ -332,6 +334,68 @@ describe('PartShift Unit Tests (PS-01, PS-02, PS-03, PS-05, PS-19)', () => {
       });
 
       await storage.onModuleDestroy();
+    });
+  });
+
+  describe('Security audit hardening controls (OTP hashing, env fail-closed, input sanitization)', () => {
+    it('stores and verifies OTPs via keyed HMAC digest rather than plaintext', async () => {
+      const phone = '+919777700099';
+      const otp = '482913';
+      const digest = hashOtpCode(phone, otp);
+      expect(digest).not.toBe(otp);
+      expect(digest).toMatch(/^[a-f0-9]{64}$/);
+
+      let consumed = false;
+      const mockPrisma: any = {
+        otpCode: {
+          findFirst: jest.fn(async () => ({
+            id: 'otp_1',
+            phone,
+            code: digest,
+            attempts: 0,
+            maxAttempts: 5,
+            consumed,
+            expiresAt: new Date(Date.now() + 60000),
+          })),
+          updateMany: jest.fn(async () => {
+            consumed = true;
+            return { count: 1 };
+          }),
+          findUnique: jest.fn(async () => ({
+            id: 'otp_1',
+            attempts: 1,
+            maxAttempts: 5,
+            consumed,
+          })),
+        },
+      };
+
+      await expect(verifyAndConsumeOtp(mockPrisma, phone, '000000', false)).rejects.toThrow();
+      consumed = false;
+      await expect(verifyAndConsumeOtp(mockPrisma, phone, otp, false)).resolves.toBeUndefined();
+      expect(consumed).toBe(true);
+    });
+
+    it('rejects .env.example hex keys in VaultService and missing ATTENDANCE_HMAC_SECRET in production', () => {
+      process.env.NODE_ENV = 'production';
+      process.env.KYC_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      process.env.STORAGE_PROVIDER = 'r2';
+      process.env.S3_BUCKET = 'prod-bucket';
+      process.env.S3_ACCESS_KEY_ID = 'real-key';
+      process.env.S3_SECRET_ACCESS_KEY = 'real-secret';
+      process.env.S3_ENDPOINT = 'https://r2.example.com';
+
+      expect(() => new VaultService()).toThrow(/KYC_ENCRYPTION_KEY/);
+
+      delete process.env.ATTENDANCE_HMAC_SECRET;
+      expect(() => generateAttendanceToken('shift_1', 'venue_1')).toThrow(/ATTENDANCE_HMAC_SECRET/);
+    });
+
+    it('sanitizes control characters and rejects malformed phones and oversized text', () => {
+      expect(sanitizePhone(' +91 98888-00001 ')).toBe('+919888800001');
+      expect(() => sanitizePhone('not-a-phone')).toThrow();
+      expect(sanitizeText('  Hello\u0000World  ', 'msg', { required: true, maxLength: 50 })).toBe('HelloWorld');
+      expect(() => sanitizeText('x'.repeat(20), 'msg', { maxLength: 10 })).toThrow();
     });
   });
 });

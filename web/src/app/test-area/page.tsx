@@ -105,8 +105,8 @@ export default function TestAreaPage() {
               <h2 className="text-lg font-bold">Test Area Disabled (testing = false)</h2>
             </div>
             <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
-              Live OTP security mode is active (<code className="font-mono">otpMode={authConfig.otpMode}</code>,{' '}
-              <code className="font-mono">otpProvider={authConfig.otpProvider}</code>). Entering with fixed or random OTPs is blocked.
+              Live OTP security mode is active (<code className="font-mono">otpMode={authConfig.otpMode}</code>).
+              Entering with fixed or random OTPs is blocked.
             </p>
             <Link
               href="/"

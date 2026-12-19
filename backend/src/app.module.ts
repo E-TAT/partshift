@@ -50,6 +50,15 @@ export class HealthController {
       db = 'error';
     }
 
+    if (process.env.NODE_ENV === 'production') {
+      return {
+        status: db === 'connected' ? 'ok' : 'degraded',
+        service: 'partshift-backend',
+        db,
+        timestamp: new Date().toISOString(),
+      };
+    }
+
     return {
       status: db === 'connected' ? 'ok' : 'degraded',
       service: 'partshift-backend',
