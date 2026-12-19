@@ -8,7 +8,8 @@ import { OtpAuthFlow } from '@/components/OtpAuthFlow';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { PublicFooter } from '@/components/PublicFooter';
 import { OfflineBanner } from '@/components/PortalFeedback';
-import { BadgeCheck, QrCode, ShieldCheck, Wallet } from 'lucide-react';
+import { BrandLoadingScreen, BrandLogo } from '@/components/BrandMark';
+import { BadgeCheck, Menu, QrCode, ShieldCheck, Wallet, X } from 'lucide-react';
 
 interface MarketplaceShiftPreview {
   id: string;
@@ -54,6 +55,7 @@ function HomePageContent() {
   const expired = searchParams.get('expired') === '1';
 
   const [selectedRole, setSelectedRole] = useState<'WORKER' | 'BUSINESS'>(queryRole);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ role: string } | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summary, setSummary] = useState<{
@@ -146,10 +148,7 @@ function HomePageContent() {
             href="/"
             className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-lg"
           >
-            <div className="w-8 h-8 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-sm">
-              P
-            </div>
-            <span className="font-extrabold text-base tracking-[-0.02em]">PARTSHIFT</span>
+            <BrandLogo size="md" />
           </Link>
 
           <nav aria-label="Primary actions" className="flex flex-wrap items-center gap-2">
@@ -165,7 +164,9 @@ function HomePageContent() {
             >
               Support
             </Link>
-            <ThemeToggle compact />
+            <div className="hidden sm:block">
+              <ThemeToggle compact />
+            </div>
             <button
               type="button"
               onClick={() => handleRoleCta('WORKER')}
@@ -180,8 +181,44 @@ function HomePageContent() {
             >
               Post a Shift
             </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="public-mobile-menu"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="md:hidden min-h-[44px] min-w-[44px] rounded-full border border-light-outline dark:border-dark-outline inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" aria-hidden="true" /> : <Menu className="w-4 h-4" aria-hidden="true" />}
+            </button>
           </nav>
         </div>
+
+        {mobileMenuOpen && (
+          <div
+            id="public-mobile-menu"
+            className="md:hidden max-w-[1200px] mx-auto mt-3 pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col gap-2 ps-fade-up motion-reduce:animate-none"
+          >
+            <div className="flex items-center justify-between gap-2 pb-1">
+              <BrandLogo size="sm" />
+              <ThemeToggle compact />
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+              <Link href="/how-it-works" onClick={() => setMobileMenuOpen(false)} className="min-h-[44px] px-3 rounded-xl border border-light-outline dark:border-dark-outline inline-flex items-center justify-center">
+                How It Works
+              </Link>
+              <Link href="/support" onClick={() => setMobileMenuOpen(false)} className="min-h-[44px] px-3 rounded-xl border border-light-outline dark:border-dark-outline inline-flex items-center justify-center">
+                Help &amp; Support
+              </Link>
+              <Link href="/admin-login" onClick={() => setMobileMenuOpen(false)} className="min-h-[44px] px-3 rounded-xl border border-light-outline dark:border-dark-outline inline-flex items-center justify-center">
+                Ops Sign-In
+              </Link>
+              <Link href="/test-area" onClick={() => setMobileMenuOpen(false)} className="min-h-[44px] px-3 rounded-xl border border-light-outline dark:border-dark-outline inline-flex items-center justify-center">
+                Test Area
+              </Link>
+            </div>
+          </div>
+        )}
       </header>
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-12 py-8 sm:py-12 flex flex-col gap-10">
@@ -314,13 +351,7 @@ function HomePageContent() {
 
 export default function HomePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-light-background dark:bg-dark-background p-8 flex items-center justify-center text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Loading PARTSHIFT…
-        </div>
-      }
-    >
+    <Suspense fallback={<BrandLoadingScreen label="Loading PARTSHIFT marketplace…" />}>
       <HomePageContent />
     </Suspense>
   );

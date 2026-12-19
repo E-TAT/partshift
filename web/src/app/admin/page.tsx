@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ApiError, apiFetch, fetchProtectedMediaBlobUrl, logout } from '@/lib/api';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { NotificationCenter } from '@/components/NotificationCenter';
+import { BrandLoadingScreen, BrandLogo } from '@/components/BrandMark';
 import {
   AccessDeniedScreen,
   OfflineBanner,
@@ -452,6 +453,10 @@ export default function AdminConsole() {
     }
   }
 
+  if (authState === 'loading') {
+    return <BrandLoadingScreen label="Loading Operations & Trust Console…" />;
+  }
+
   if (authState === 'denied') {
     return (
       <AccessDeniedScreen
@@ -504,12 +509,8 @@ export default function AdminConsole() {
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between px-1">
             <Link href="/" className="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-lg">
-              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-xs">
-                P
-              </div>
-              <span className="font-extrabold text-sm tracking-[-0.02em]">PARTSHIFT</span>
+              <BrandLogo size="sm" suffix="Ops" />
             </Link>
-            <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Ops</span>
           </div>
 
           <nav aria-label="Admin console navigation" className="flex flex-col gap-1 text-sm font-medium">
@@ -563,6 +564,9 @@ export default function AdminConsole() {
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            <div className="lg:hidden mr-1">
+              <BrandLogo variant="symbol" size="sm" />
+            </div>
             <NotificationCenter onStatusMessage={setMsg} />
             <button
               type="button"

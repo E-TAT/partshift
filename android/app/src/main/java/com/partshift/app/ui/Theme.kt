@@ -3,6 +3,8 @@ package com.partshift.app.ui
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -10,6 +12,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -222,10 +225,22 @@ fun PartShiftTheme(
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     }.getOrDefault(1f)
     val reduceMotion = animatorScale == 0f
+    val targetScheme = if (useDark) StitchDarkColorScheme else StitchLightColorScheme
+    val bgColor by animateColorAsState(
+        targetValue = targetScheme.background,
+        animationSpec = if (reduceMotion) tween(0) else tween(220),
+        label = "themeBg",
+    )
+    val surfaceColor by animateColorAsState(
+        targetValue = targetScheme.surface,
+        animationSpec = if (reduceMotion) tween(0) else tween(220),
+        label = "themeSurface",
+    )
+    val animatedScheme = targetScheme.copy(background = bgColor, surface = surfaceColor)
 
     CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
         MaterialTheme(
-            colorScheme = if (useDark) StitchDarkColorScheme else StitchLightColorScheme,
+            colorScheme = animatedScheme,
             typography = PartShiftTypography,
             content = content,
         )

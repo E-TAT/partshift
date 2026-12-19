@@ -33,5 +33,14 @@
         <string>PlusJakartaSans-Bold.ttf</string>
         <string>PlusJakartaSans-ExtraBold.ttf</string>
     </array>
+    <key>UILaunchScreen</key>
+    <dict>
+        <key>UIColorName</key>
+        <string>LaunchBackground</string>
+        <key>UIImageName</key>
+        <string>BrandEmblemDark</string>
+        <key>UIImageRespectsSafeAreaInsets</key>
+        <true/>
+    </dict>
 </dict>
 </plist>

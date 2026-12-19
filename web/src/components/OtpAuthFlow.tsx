@@ -13,6 +13,8 @@ import {
   UserRole,
 } from '@/lib/api';
 import { ArrowRight, HelpCircle, MessageSquare, Phone, RefreshCw } from 'lucide-react';
+import { BrandLogo } from '@/components/BrandMark';
+import { FieldFeedback, StepProgressBar } from '@/components/MotionPrimitives';
 
 interface OtpAuthFlowProps {
   mode: 'PUBLIC' | 'ADMIN';
@@ -56,6 +58,8 @@ export function OtpAuthFlow({
   const [providerUnavailable, setProviderUnavailable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+  const [otpError, setOtpError] = useState('');
   const [statusNote, setStatusNote] = useState('');
 
   useEffect(() => {
@@ -121,9 +125,16 @@ export function OtpAuthFlow({
 
   async function handleSendOtp() {
     setError('');
+    setPhoneError('');
+    setOtpError('');
     setStatusNote('');
     setProviderUnavailable(false);
     setRemainingAttempts(null);
+    const cleaned = phone.trim();
+    if (cleaned.length < 10 || !/^\+?\d{10,15}$/.test(cleaned)) {
+      setPhoneError('Enter a valid 10–15 digit phone number including country code (e.g. +919888800001).');
+      return;
+    }
     setLoading(true);
     try {
       const res = await apiFetch<{
@@ -166,11 +177,16 @@ export function OtpAuthFlow({
 
   async function handleVerify(customPhone?: string, customRole?: UserRole) {
     setError('');
+    setOtpError('');
     setProviderUnavailable(false);
-    setLoading(true);
     const targetPhone = customPhone || phone.trim();
     const targetRole = customRole || role;
     const targetOtp = customPhone ? '123456' : otp.trim();
+    if (!customPhone && !/^\d{4,6}$/.test(targetOtp)) {
+      setOtpError('Enter the 6-digit numeric OTP sent to your phone.');
+      return;
+    }
+    setLoading(true);
     try {
       const res = await apiFetch<{ user: { role: UserRole } }>('/auth/otp/verify', {
         method: 'POST',
@@ -193,7 +209,8 @@ export function OtpAuthFlow({
   return (
     <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-6 sm:p-7 space-y-5 shadow-sm">
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="space-y-1.5">
+          <BrandLogo variant="symbol" size="sm" />
           <h2 className="text-xl font-bold tracking-[-0.02em]">
             {mode === 'ADMIN' ? 'Operations Admin Sign-In' : 'Sign in to PARTSHIFT'}
           </h2>
@@ -211,6 +228,13 @@ export function OtpAuthFlow({
           <HelpCircle className="w-4 h-4" aria-hidden="true" />
         </Link>
       </div>
+
+      <StepProgressBar
+        currentStep={otpSent ? 2 : 1}
+        totalSteps={2}
+        label={otpSent ? 'Enter Verification Code' : 'Verify Mobile Number'}
+        indeterminate={loading}
+      />
 
       {expired && (
         <div
@@ -285,13 +309,28 @@ export function OtpAuthFlow({
               autoComplete="tel"
               disabled={otpSent}
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              aria-describedby={error ? `${inputIdPrefix}-error` : undefined}
-              className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline text-sm font-mono disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
+              onChange={(e) => {
+                setPhone(e.target.value);
+                if (phoneError) setPhoneError('');
+              }}
+              aria-invalid={Boolean(phoneError)}
+              aria-describedby={phoneError ? `${inputIdPrefix}-phone-err` : error ? `${inputIdPrefix}-error` : undefined}
+              className={`w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-light-background dark:bg-dark-background border text-sm font-mono disabled:opacity-70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
+                phoneError
+                  ? 'border-error dark:border-error-dark'
+                  : /^\+?\d{10,15}$/.test(phone.trim())
+                    ? 'border-light-primary/60 dark:border-dark-primary/60'
+                    : 'border-light-outline dark:border-dark-outline'
+              }`}
               placeholder="+919888800001"
               required
             />
           </div>
+          <FieldFeedback
+            id={`${inputIdPrefix}-phone-err`}
+            error={phoneError}
+            hint={!phoneError && !otpSent ? 'Include country code (e.g. +91 for India).' : undefined}
+          />
         </div>
 
         {otpSent && (
@@ -327,11 +366,26 @@ export function OtpAuthFlow({
                 autoComplete="one-time-code"
                 maxLength={6}
                 value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                aria-describedby={error ? `${inputIdPrefix}-error` : undefined}
+                onChange={(e) => {
+                  setOtp(e.target.value);
+                  if (otpError) setOtpError('');
+                }}
+                aria-invalid={Boolean(otpError)}
+                aria-describedby={otpError ? `${inputIdPrefix}-otp-err` : error ? `${inputIdPrefix}-error` : undefined}
                 placeholder="Enter 6-digit OTP"
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline text-sm font-mono tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
+                className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-light-background dark:bg-dark-background border text-sm font-mono tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
+                  otpError
+                    ? 'border-error dark:border-error-dark'
+                    : /^\d{6}$/.test(otp.trim())
+                      ? 'border-light-primary/60 dark:border-dark-primary/60'
+                      : 'border-light-outline dark:border-dark-outline'
+                }`}
                 required
+              />
+              <FieldFeedback
+                id={`${inputIdPrefix}-otp-err`}
+                error={otpError}
+                success={!otpError && /^\d{6}$/.test(otp.trim()) ? '6-digit code ready to verify' : undefined}
               />
             </div>
 

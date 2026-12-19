@@ -48,6 +48,7 @@ struct PartShiftApp: App {
             }
             .font(PartShiftFont.bodyMedium)
             .preferredColorScheme(activeThemeMode.colorScheme)
+            .animation(.easeInOut(duration: 0.2), value: themeModeRaw)
             .task(id: "\(api.isAuthenticated)-\(api.currentRole)") {
                 if api.isAuthenticated {
                     await PushTokenProvider.shared.syncIfAuthorized(api: api, role: api.currentRole)

@@ -15,8 +15,18 @@ import {
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { NotificationCenter } from '@/components/NotificationCenter';
 import { AccountDeletionSection } from '@/components/AccountDeletionSection';
+import { BrandLoadingScreen, BrandLogo } from '@/components/BrandMark';
+import {
+  FieldFeedback,
+  HoldToConfirmButton,
+  MilestoneBurst,
+  StepProgressBar,
+  SwipeActionRow,
+  triggerMilestoneOnce,
+} from '@/components/MotionPrimitives';
 import {
   AccessDeniedScreen,
+  EmptyStatePanel,
   OfflineBanner,
   RealtimeStatusBadge,
   SectionErrorCard,
@@ -27,6 +37,7 @@ import {
 import {
   AlertTriangle,
   BadgeCheck,
+  Bookmark,
   Briefcase,
   Calendar,
   Flag,
@@ -99,6 +110,10 @@ export default function WorkerWebPortal() {
   const [tab, setTab] = useState<TabId>('feed');
   const [msg, setMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
+  const [milestone, setMilestone] = useState<{ id: string; title: string; detail: string } | null>(null);
+  const [savedShiftIds, setSavedShiftIds] = useState<string[]>([]);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [undoSavedShift, setUndoSavedShift] = useState<{ id: string; title: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Location & Filters (PS-07: no hardcoded Bengaluru coordinates!)
@@ -121,6 +136,36 @@ export default function WorkerWebPortal() {
 
   // Attendance OTP map per shiftId
   const [otpMap, setOtpMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('ps_saved_shifts');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setSavedShiftIds(parsed.filter((x) => typeof x === 'string'));
+      }
+    } catch {
+      // ignore storage failures
+    }
+  }, []);
+
+  function toggleSavedShift(shiftId: string, shiftTitle: string) {
+    setSavedShiftIds((prev) => {
+      const exists = prev.includes(shiftId);
+      const next = exists ? prev.filter((id) => id !== shiftId) : [...prev, shiftId];
+      try {
+        localStorage.setItem('ps_saved_shifts', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      if (exists) {
+        setUndoSavedShift({ id: shiftId, title: shiftTitle });
+      } else {
+        setUndoSavedShift(null);
+      }
+      return next;
+    });
+  }
 
   // Profile & KYC state
   const [workStatus, setWorkStatus] = useState('STUDENT');
@@ -355,8 +400,22 @@ export default function WorkerWebPortal() {
         setMsg(`You've already applied to this shift (Status: ${res.status}).`);
       } else if (res.status === 'CONFIRMED') {
         setMsg('Spot confirmed via Instant Book! View your shift in Applications.');
+        if (triggerMilestoneOnce('worker_first_apply')) {
+          setMilestone({
+            id: `apply-${Date.now()}`,
+            title: 'First Shift Application Confirmed!',
+            detail: 'Your Instant Book spot is locked in. Check Applications for 100m check-in details.',
+          });
+        }
       } else {
         setMsg(`Application submitted! Status: ${res.status}`);
+        if (triggerMilestoneOnce('worker_first_apply')) {
+          setMilestone({
+            id: `apply-${Date.now()}`,
+            title: 'First Shift Application Sent!',
+            detail: 'The employer has received your profile. Track shortlist updates in Applications.',
+          });
+        }
       }
       setDetailShift(null);
       await loadSections();
@@ -371,9 +430,10 @@ export default function WorkerWebPortal() {
     }
   }
 
-  async function withdrawApplication(shiftId: string, currentStatus?: string) {
+  async function withdrawApplication(shiftId: string, currentStatus?: string, skipConfirm = false) {
     if (isSubmitting) return;
     if (
+      !skipConfirm &&
       currentStatus === 'CONFIRMED' &&
       typeof window !== 'undefined' &&
       !window.confirm(
@@ -483,6 +543,9 @@ export default function WorkerWebPortal() {
   }
 
   const dobValid = isAdult18Plus(dob);
+  const cleanDoc = docNumber.trim().toUpperCase();
+  const docValid =
+    docType === 'AADHAAR' ? /^\d{12}$/.test(cleanDoc) : /^[A-Z]{5}\d{4}[A-Z]$/.test(cleanDoc);
 
   async function handleSubmitKyc(e: React.FormEvent) {
     e.preventDefault();
@@ -491,6 +554,14 @@ export default function WorkerWebPortal() {
     setMsg('');
     if (!isAdult18Plus(dob)) {
       setErrMsg('You must be at least 18 years old to work on PartShift.');
+      return;
+    }
+    if (!docValid) {
+      setErrMsg(
+        docType === 'AADHAAR'
+          ? 'Enter a valid 12-digit numeric Aadhaar number.'
+          : 'Enter a valid 10-character PAN (e.g. ABCDE1234F).',
+      );
       return;
     }
     setIsSubmitting(true);
@@ -646,6 +717,10 @@ export default function WorkerWebPortal() {
     });
   }
 
+  if (authState === 'loading') {
+    return <BrandLoadingScreen label="Verifying your Worker session…" />;
+  }
+
   if (authState === 'denied') {
     return (
       <AccessDeniedScreen
@@ -695,10 +770,7 @@ export default function WorkerWebPortal() {
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between px-1">
             <Link href="/" className="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-lg">
-              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-xs">
-                P
-              </div>
-              <span className="font-extrabold text-sm tracking-[-0.02em]">PARTSHIFT</span>
+              <BrandLogo size="sm" />
             </Link>
             <span className="text-xs font-medium text-light-primary dark:text-dark-primary tabular-nums">
               {Math.round(profile?.reliabilityScore ?? 85)} {profile?.tier || 'STD'}
@@ -795,6 +867,9 @@ export default function WorkerWebPortal() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <div className="lg:hidden mr-1">
+              <BrandLogo variant="symbol" size="sm" />
+            </div>
             <NotificationCenter onStatusMessage={setMsg} />
             <div className="lg:hidden">
               <ThemeToggle compact />
@@ -837,6 +912,7 @@ export default function WorkerWebPortal() {
         </header>
 
         <main className="p-4 sm:p-6 lg:p-8 max-w-[1280px] w-full space-y-6">
+          <MilestoneBurst milestone={milestone} onDismiss={() => setMilestone(null)} />
           <div aria-live="polite" className="space-y-2">
             {msg && (
               <div className="p-3.5 rounded-xl bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-xs font-semibold flex items-center justify-between gap-2">
@@ -985,15 +1061,33 @@ export default function WorkerWebPortal() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium min-h-[44px] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={instantOnly}
-                      onChange={(e) => setInstantOnly(e.target.checked)}
-                      className="w-4 h-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded"
-                    />
-                    <span>Instant Book only</span>
-                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setInstantOnly((v) => !v)}
+                      aria-pressed={instantOnly}
+                      className={`min-h-[44px] px-3.5 rounded-full border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                        instantOnly
+                          ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container border-light-primary/40'
+                          : 'border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      }`}
+                    >
+                      Instant Book only
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSavedOnly((v) => !v)}
+                      aria-pressed={savedOnly}
+                      className={`min-h-[44px] px-3.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                        savedOnly
+                          ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container border-light-primary/40'
+                          : 'border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      }`}
+                    >
+                      <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
+                      Saved ({savedShiftIds.length})
+                    </button>
+                  </div>
 
                   {(geoStatus === 'denied' || geoStatus === 'unavailable') && (
                     <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1004,6 +1098,23 @@ export default function WorkerWebPortal() {
                 </div>
               </section>
 
+              {undoSavedShift && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="p-3 rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline text-xs flex items-center justify-between gap-2 ps-fade-up motion-reduce:animate-none"
+                >
+                  <span>Removed &ldquo;{undoSavedShift.title}&rdquo; from Saved Shifts.</span>
+                  <button
+                    type="button"
+                    onClick={() => toggleSavedShift(undoSavedShift.id, undoSavedShift.title)}
+                    className="min-h-[36px] px-3 rounded-full text-light-primary dark:text-dark-primary font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                  >
+                    Undo
+                  </button>
+                </div>
+              )}
+
               {feedErr && (
                 <SectionErrorCard
                   title="Could not load shift feed"
@@ -1012,36 +1123,58 @@ export default function WorkerWebPortal() {
                 />
               )}
 
+              {(() => {
+                const visibleFeed = savedOnly
+                  ? feed.filter((s) => savedShiftIds.includes(s.id))
+                  : feed;
+
+                return (
               <div className="grid lg:grid-cols-5 gap-6 items-start">
                 <section className="lg:col-span-3 space-y-3" aria-label="Available shifts">
-                  {feedLoading ? (
+                  {feedLoading && feed.length === 0 ? (
                     <ShiftCardSkeleton count={3} />
-                  ) : feed.length === 0 ? (
-                    <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-dashed border-light-outline dark:border-dark-outline p-8 text-center space-y-3">
-                      <p className="text-sm font-semibold">No open shifts found within {radiusKm} km.</p>
-                      <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Try expanding your radius or switching cities.
-                      </p>
-                      {radiusKm !== '50' && (
-                        <button
-                          type="button"
-                          onClick={() => setRadiusKm('50')}
-                          className="min-h-[44px] px-5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                        >
-                          Expand Radius to 50 km
-                        </button>
-                      )}
-                    </div>
+                  ) : visibleFeed.length === 0 ? (
+                    savedOnly ? (
+                      <EmptyStatePanel
+                        kind="no-results"
+                        title="No saved shifts match your filters"
+                        description="Bookmark shifts from the main feed or swipe left on a card to save shifts for later."
+                        actionLabel="Show All Open Shifts"
+                        onAction={() => setSavedOnly(false)}
+                      />
+                    ) : (
+                      <EmptyStatePanel
+                        kind="no-results"
+                        title={`No open shifts found within ${radiusKm} km`}
+                        description="Try expanding your search radius, clearing filters, or switching cities."
+                        actionLabel={radiusKm !== '50' ? 'Expand Radius to 50 km' : 'Reset Filters'}
+                        onAction={() => {
+                          if (radiusKm !== '50') {
+                            setRadiusKm('50');
+                          } else {
+                            setMinPay('0');
+                            setCategorySlug('');
+                            setInstantOnly(false);
+                          }
+                        }}
+                      />
+                    )
                   ) : (
-                    feed.map((s) => {
+                    visibleFeed.map((s) => {
                       const remaining = Math.max(0, (s.requiredHeadcount || 1) - (s.filledHeadcount || 0));
                       const sched = formatShiftTimeRange(s.startAt, s.endAt, s.timezone || 'Asia/Kolkata');
                       const isVerifiedBiz = s.business?.kycStatus === 'VERIFIED';
+                      const isSaved = savedShiftIds.includes(s.id);
 
                       return (
-                        <article
+                        <SwipeActionRow
                           key={s.id}
-                          className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                          actionLabel={isSaved ? 'Remove' : 'Save'}
+                          actionTone={isSaved ? 'danger' : 'primary'}
+                          onAction={() => toggleSavedShift(s.id, s.title)}
+                        >
+                        <article
+                          className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ps-fade-up motion-reduce:animate-none"
                         >
                           <div className="min-w-0 space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1080,6 +1213,19 @@ export default function WorkerWebPortal() {
                               ₹{s.payRate}/{s.payType === 'FIXED' ? 'shift' : 'hr'}
                             </p>
                             <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleSavedShift(s.id, s.title)}
+                                aria-pressed={isSaved}
+                                aria-label={isSaved ? `Remove ${s.title} from saved shifts` : `Save ${s.title}`}
+                                className={`min-h-[44px] min-w-[44px] px-2.5 rounded-full border inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                                  isSaved
+                                    ? 'border-light-primary text-light-primary dark:text-dark-primary bg-light-primary-container/30 dark:bg-dark-primary-container/30'
+                                    : 'border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                                }`}
+                              >
+                                <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
+                              </button>
                               {s.myApplication ? (
                                 <span className="text-xs px-3 py-1.5 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated font-semibold">
                                   {s.myApplication.status}
@@ -1098,6 +1244,7 @@ export default function WorkerWebPortal() {
                             </div>
                           </div>
                         </article>
+                        </SwipeActionRow>
                       );
                     })
                   )}
@@ -1136,6 +1283,8 @@ export default function WorkerWebPortal() {
                   </div>
                 </aside>
               </div>
+                );
+              })()}
             </div>
           )}
 
@@ -1149,16 +1298,13 @@ export default function WorkerWebPortal() {
               </div>
 
               {(!profile?.applications || profile.applications.length === 0) && (
-                <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-dashed border-light-outline dark:border-dark-outline p-8 text-center space-y-3">
-                  <p className="text-sm font-semibold">No shift applications yet</p>
-                  <button
-                    type="button"
-                    onClick={() => setTab('feed')}
-                    className="min-h-[44px] px-5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                  >
-                    Browse Open Shifts
-                  </button>
-                </div>
+                <EmptyStatePanel
+                  kind="first-use"
+                  title="No shift applications yet"
+                  description="Browse verified shifts nearby to apply or lock in Instant Book spots."
+                  actionLabel="Browse Open Shifts"
+                  onAction={() => setTab('feed')}
+                />
               )}
 
               {profile?.applications?.map((app: any) => {
@@ -1232,14 +1378,19 @@ export default function WorkerWebPortal() {
                       )}
 
                       {canWithdraw && (
-                        <button
-                          type="button"
+                        <HoldToConfirmButton
+                          label="Hold to Withdraw"
+                          holdingLabel="Hold to release spot…"
+                          dialogTitle="Withdraw Shift Application?"
+                          dialogDescription={
+                            app.status === 'CONFIRMED'
+                              ? 'You are already CONFIRMED for this shift. Withdrawing releases your spot and may affect your reliability score.'
+                              : 'Withdraw your application for this shift and release your pending slot?'
+                          }
+                          confirmLabel="Withdraw Application"
                           disabled={isSubmitting}
-                          onClick={() => withdrawApplication(app.shiftId, app.status)}
-                          className="min-h-[44px] px-4 rounded-full border border-light-outline dark:border-dark-outline text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                        >
-                          Withdraw
-                        </button>
+                          onConfirm={() => withdrawApplication(app.shiftId, app.status, true)}
+                        />
                       )}
                     </div>
 
@@ -1544,6 +1695,28 @@ export default function WorkerWebPortal() {
                     </span>
                   </div>
 
+                  <StepProgressBar
+                    currentStep={
+                      kycStatus === 'VERIFIED'
+                        ? 4
+                        : selfieFileUrl
+                          ? 3
+                          : frontFileUrl
+                            ? 2
+                            : 1
+                    }
+                    totalSteps={4}
+                    label={
+                      kycStatus === 'VERIFIED'
+                        ? 'Verification Complete'
+                        : selfieFileUrl
+                          ? 'Ready to Submit e-KYC'
+                          : frontFileUrl
+                            ? 'Next: Upload Live Selfie'
+                            : 'Personal Details & ID Photo'
+                    }
+                  />
+
                   {kycStatus === 'REJECTED' && (
                     <div role="alert" className="p-3 rounded-xl bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container text-xs space-y-1">
                       <p className="font-bold">Rejected: {kycReviewerNote || 'Please re-upload clear documents.'}</p>
@@ -1595,8 +1768,20 @@ export default function WorkerWebPortal() {
                       value={docNumber}
                       onChange={(e) => setDocNumber(e.target.value)}
                       placeholder="12-digit Aadhaar or 10-char PAN"
+                      aria-describedby="kyc-docnum-hint"
                       className="w-full min-h-[44px] px-3 py-2 border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background rounded-xl text-sm font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
                       required
+                    />
+                    <FieldFeedback
+                      id="kyc-docnum-hint"
+                      error={
+                        docNumber.trim().length > 0 && !docValid
+                          ? docType === 'AADHAAR'
+                            ? 'Aadhaar must be 12 numeric digits.'
+                            : 'PAN must match AAAAA9999A format (e.g. ABCDE1234F).'
+                          : undefined
+                      }
+                      success={docValid ? `${docType} format looks valid` : undefined}
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -1741,14 +1926,19 @@ export default function WorkerWebPortal() {
                     Already Applied · Status: {detailShift.myApplication.status}
                   </div>
                   {['APPLIED', 'SHORTLISTED', 'CONFIRMED'].includes(detailShift.myApplication.status) && (
-                    <button
-                      type="button"
+                    <HoldToConfirmButton
+                      label="Hold to Withdraw"
+                      holdingLabel="Hold to release spot…"
+                      dialogTitle="Withdraw Shift Application?"
+                      dialogDescription={
+                        detailShift.myApplication.status === 'CONFIRMED'
+                          ? 'You are already CONFIRMED for this shift. Withdrawing releases your spot and may affect your reliability score.'
+                          : 'Withdraw your application and release your slot?'
+                      }
+                      confirmLabel="Withdraw"
                       disabled={isSubmitting}
-                      onClick={() => withdrawApplication(detailShift.id, detailShift.myApplication.status)}
-                      className="min-h-[44px] px-4 rounded-full border border-light-outline dark:border-dark-outline text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    >
-                      Withdraw
-                    </button>
+                      onConfirm={() => withdrawApplication(detailShift.id, detailShift.myApplication.status, true)}
+                    />
                   )}
                 </>
               ) : (() => {

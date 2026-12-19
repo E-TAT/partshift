@@ -1,6 +1,7 @@
 package com.partshift.app.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -77,13 +78,42 @@ fun WorkerPortal(
     var notifications by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
 
     // Filters & detail modals
+    val uiPrefs = remember { context.getSharedPreferences("partshift_ui_prefs", Context.MODE_PRIVATE) }
     var radiusKm by remember { mutableDoubleStateOf(30.0) }
     var minPay by remember { mutableDoubleStateOf(0.0) }
     var instantOnly by remember { mutableStateOf(false) }
+    var savedOnly by remember { mutableStateOf(false) }
+    var savedShiftIds by remember {
+        mutableStateOf(uiPrefs.getStringSet("saved_shifts", emptySet())?.toSet() ?: emptySet())
+    }
+    var undoRemovedSaved by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var milestoneNotice by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showMapSummary by remember { mutableStateOf(false) }
     var detailShift by remember { mutableStateOf<ShiftDto?>(null) }
     var reportShiftTarget by remember { mutableStateOf<ShiftDto?>(null) }
     var busyShiftId by remember { mutableStateOf<String?>(null) }
+    var notificationsError by remember { mutableStateOf<String?>(null) }
+
+    fun toggleSavedShift(id: String, title: String) {
+        val next = if (id in savedShiftIds) {
+            undoRemovedSaved = id to title
+            savedShiftIds - id
+        } else {
+            undoRemovedSaved = null
+            savedShiftIds + id
+        }
+        savedShiftIds = next
+        uiPrefs.edit().putStringSet("saved_shifts", next).apply()
+    }
+
+    fun triggerFirstApplyMilestone(status: String) {
+        if (!uiPrefs.getBoolean("milestone_first_apply", false)) {
+            uiPrefs.edit().putBoolean("milestone_first_apply", true).apply()
+            milestoneNotice = "First Shift Application Sent!" to
+                if (status == "CONFIRMED") "Instant Book locked your spot. Open Applications for geofence check-in."
+                else "The employer received your application. Watch Applications for shortlist updates."
+        }
+    }
 
     // Attendance / GPS recovery
     var otpCheckInInput by remember { mutableStateOf("") }
@@ -430,10 +460,19 @@ fun WorkerPortal(
                 if (myApp != null) {
                     AssistChip(onClick = {}, label = { Text("Application Status: ${myApp.status}") })
                     if (myApp.status in listOf("APPLIED", "SHORTLISTED", "CONFIRMED")) {
-                        OutlinedButton(
+                        HoldToConfirmButton(
+                            label = "Hold to Withdraw Application",
+                            holdingLabel = "Hold to release spot…",
+                            dialogTitle = "Withdraw Application?",
+                            dialogMessage = if (myApp.status == "CONFIRMED") {
+                                "You are CONFIRMED for this shift. Withdrawing releases your spot and may affect reliability."
+                            } else {
+                                "Withdraw your application for this shift?"
+                            },
+                            confirmLabel = "Withdraw",
                             enabled = busyShiftId != shift.id,
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                            onClick = {
+                            modifier = Modifier.fillMaxWidth(),
+                            onConfirm = {
                                 busyShiftId = shift.id
                                 scope.launch {
                                     try {
@@ -449,7 +488,7 @@ fun WorkerPortal(
                                     }
                                 }
                             },
-                        ) { Text("Withdraw Application") }
+                        )
                     }
                 } else {
                     Button(
@@ -464,6 +503,7 @@ fun WorkerPortal(
                                         if (app.alreadyApplied == true) "You've already applied to this shift (${app.status})."
                                         else "Application submitted! Status: ${app.status}",
                                     )
+                                    if (app.alreadyApplied != true) triggerFirstApplyMilestone(app.status)
                                     detailShift = null
                                     loadFeedSection()
                                     loadProfileSection()
@@ -652,6 +692,14 @@ fun WorkerPortal(
                     }
                     item {
                         FilterChip(
+                            selected = savedOnly,
+                            onClick = { savedOnly = !savedOnly },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            label = { Text("Saved (${savedShiftIds.size})") },
+                        )
+                    }
+                    item {
+                        FilterChip(
                             selected = showMapSummary,
                             onClick = { showMapSummary = !showMapSummary },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -660,32 +708,64 @@ fun WorkerPortal(
                     }
                 }
 
+                milestoneNotice?.let { (mTitle, mDetail) ->
+                    MilestoneBurstBanner(title = mTitle, detail = mDetail, onDismiss = { milestoneNotice = null })
+                }
+
+                undoRemovedSaved?.let { (removedId, removedTitle) ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Removed \"$removedTitle\" from saved.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            TextButton(
+                                onClick = { toggleSavedShift(removedId, removedTitle) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) { Text("Undo") }
+                        }
+                    }
+                }
+
                 feedError?.let { err ->
                     SectionErrorCard(message = err, onRetry = { scope.launch { loadFeedSection() } })
                 }
 
+                val visibleFeed = if (savedOnly) feed.filter { it.id in savedShiftIds } else feed
                 if (feedLoading && feed.isEmpty()) {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(3) { SkeletonShiftCard() }
                     }
-                } else if (feed.isEmpty() && feedError == null) {
-                    OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = StitchTokens.cardBorder()) {
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("No matching shifts nearby", style = MaterialTheme.typography.titleMedium)
-                            Text("Try expanding your radius to 50km or selecting another city.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Button(
-                                onClick = { radiusKm = 50.0; minPay = 0.0; instantOnly = false; scope.launch { loadFeedSection() } },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            ) { Text("Expand to 50km") }
-                        }
+                } else if (visibleFeed.isEmpty() && feedError == null) {
+                    if (savedOnly) {
+                        EmptyStateCard(
+                            title = "No saved shifts yet",
+                            description = "Tap Bookmark or swipe left on a shift card to save shifts for later.",
+                            actionLabel = "Show All Shifts",
+                            onAction = { savedOnly = false },
+                        )
+                    } else {
+                        EmptyStateCard(
+                            title = "No matching shifts nearby",
+                            description = "Try expanding your radius to 50km, clearing filters, or selecting another city.",
+                            actionLabel = "Expand to 50km",
+                            onAction = { radiusKm = 50.0; minPay = 0.0; instantOnly = false; scope.launch { loadFeedSection() } },
+                        )
                     }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(feed, key = { it.id }) { s ->
+                        items(visibleFeed, key = { it.id }) { s ->
                             val win = ShiftTimeFormatter.formatWindow(s.startAt, s.endAt, s.timezone)
                             val spotsLabel = ShiftCapacityHelper.spotsLabel(s.requiredHeadcount, s.filledHeadcount, s.remainingSpots)
                             val isFull = ShiftCapacityHelper.isFull(s.requiredHeadcount, s.filledHeadcount, s.remainingSpots)
+                            val isSaved = s.id in savedShiftIds
 
+                            SwipeActionRow(
+                                actionLabel = if (isSaved) "Remove" else "Save",
+                                isDestructive = isSaved,
+                                onAction = { toggleSavedShift(s.id, s.title) },
+                            ) {
                             OutlinedCard(
                                 onClick = { detailShift = s },
                                 modifier = Modifier
@@ -722,6 +802,16 @@ fun WorkerPortal(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { toggleSavedShift(s.id, s.title) },
+                                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                        ) {
+                                            Icon(
+                                                if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                                contentDescription = if (isSaved) "Remove from saved shifts" else "Save shift",
+                                                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                         if (s.myApplication != null) {
                                             AssistChip(onClick = { detailShift = s }, label = { Text("Status: ${s.myApplication.status}") })
                                         } else {
@@ -737,6 +827,7 @@ fun WorkerPortal(
                                                                 if (app.alreadyApplied == true) "Already applied (${app.status})."
                                                                 else "Applied! Status: ${app.status}",
                                                             )
+                                                            if (app.alreadyApplied != true) triggerFirstApplyMilestone(app.status)
                                                             loadFeedSection()
                                                             loadProfileSection()
                                                         } catch (t: Throwable) {
@@ -763,6 +854,7 @@ fun WorkerPortal(
                                         ) { Text("Details") }
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -807,10 +899,18 @@ fun WorkerPortal(
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         if (app.status in listOf("APPLIED", "SHORTLISTED", "CONFIRMED")) {
-                                            OutlinedButton(
+                                            HoldToConfirmButton(
+                                                label = "Hold to Withdraw",
+                                                holdingLabel = "Hold…",
+                                                dialogTitle = "Withdraw Application?",
+                                                dialogMessage = if (app.status == "CONFIRMED") {
+                                                    "You are already CONFIRMED for this shift. Withdrawing releases your spot."
+                                                } else {
+                                                    "Withdraw your application for this shift?"
+                                                },
+                                                confirmLabel = "Withdraw",
                                                 enabled = attendanceBusyId != app.shiftId,
-                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                                onClick = {
+                                                onConfirm = {
                                                     attendanceBusyId = app.shiftId
                                                     scope.launch {
                                                         try {
@@ -825,7 +925,7 @@ fun WorkerPortal(
                                                         }
                                                     }
                                                 },
-                                            ) { Text("Withdraw") }
+                                            )
                                         }
                                         if (app.status == "SHORTLISTED" || app.status == "CONFIRMED") {
                                             OutlinedButton(
@@ -1128,6 +1228,17 @@ fun WorkerPortal(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("18+ Identity Verification (KYC)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                         Text("Status: ${workerMe?.kycStatus ?: "UNVERIFIED"} · Badge: ${if (workerMe?.verifiedBadge == true) "Active" else "Pending"}")
+                        PartShiftStepProgress(
+                            currentStep = when {
+                                workerMe?.kycStatus == "VERIFIED" -> 4
+                                selfieUploadedUrl != null -> 3
+                                idFrontUploadedUrl != null -> 2
+                                else -> 1
+                            },
+                            totalSteps = 4,
+                            label = if (workerMe?.kycStatus == "VERIFIED") "KYC Verified" else "e-KYC Progress",
+                            indeterminate = kycSubmitting || idFrontUploading || selfieUploading,
+                        )
 
                         val evidenceStat = workerMe?.latestKycSubmission?.evidenceStatus ?: workerMe?.evidenceStatus
                         if (evidenceStat == "LEGACY_REUPLOAD_REQUIRED") {
@@ -1159,7 +1270,23 @@ fun WorkerPortal(
                             FilterChip(selected = docType == "AADHAAR", onClick = { docType = "AADHAAR" }, modifier = Modifier.defaultMinSize(minHeight = 48.dp), label = { Text("Aadhaar") })
                             FilterChip(selected = docType == "PAN", onClick = { docType = "PAN" }, modifier = Modifier.defaultMinSize(minHeight = 48.dp), label = { Text("PAN") })
                         }
-                        OutlinedTextField(value = docNumberInput, onValueChange = { docNumberInput = it }, label = { Text("$docType Number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        val cleanDoc = docNumberInput.trim().uppercase()
+                        val docValid = if (docType == "AADHAAR") cleanDoc.length == 12 && cleanDoc.all { it.isDigit() }
+                        else Regex("^[A-Z]{5}[0-9]{4}[A-Z]$").matches(cleanDoc)
+                        OutlinedTextField(
+                            value = docNumberInput,
+                            onValueChange = { docNumberInput = it },
+                            isError = docNumberInput.isNotBlank() && !docValid,
+                            label = { Text("$docType Number") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        ValidatedInputFeedback(
+                            errorText = if (docNumberInput.isNotBlank() && !docValid) {
+                                if (docType == "AADHAAR") "Enter a 12-digit Aadhaar number." else "PAN must match AAAAA9999A (e.g. ABCDE1234F)."
+                            } else null,
+                            successText = if (docValid) "$docType format valid" else null,
+                        )
                         OutlinedTextField(value = dobInput, onValueChange = { dobInput = it }, label = { Text("Date of Birth (YYYY-MM-DD, 18+)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1271,35 +1398,19 @@ fun WorkerPortal(
                             },
                         ) { Text(if (pushBusy) "Syncing..." else "Enable / Refresh Push Alerts") }
 
-                        notifications.take(3).forEach { n ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(n.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (n.readAt == null) {
-                                    TextButton(
-                                        enabled = busySecondaryKey != "read-${n.id}",
-                                        onClick = {
-                                            busySecondaryKey = "read-${n.id}"
-                                            scope.launch {
-                                                try {
-                                                    ApiClient.api.markNotificationRead(n.id)
-                                                    loadProfileSection()
-                                                } catch (t: Throwable) {
-                                                    onStatusBanner(handleFailure(t))
-                                                } finally {
-                                                    busySecondaryKey = null
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                    ) { Text("Read") }
-                                }
-                            }
-                        }
+                        NotificationBatchSection(
+                            notifications = notifications,
+                            error = notificationsError,
+                            onMarkRead = { id ->
+                                ApiClient.api.markNotificationRead(id)
+                                loadProfileSection()
+                            },
+                            onRefresh = { loadProfileSection() },
+                        )
                     }
                 }
+
+                PartShiftBrandLockup(subtitle = "Worker App", modifier = Modifier.padding(top = 4.dp))
 
                 ThemeSelectorCard(themeMode = themeMode, onThemeChange = onThemeChange)
 

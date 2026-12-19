@@ -25,10 +25,16 @@ struct WorkerTabsView: View {
     @State private var walletError: String?
 
     @State private var notifications: [NotificationDto] = []
+    @State private var notificationsError: String?
+    @State private var showNotificationsSheet = false
 
     // Filters & detail modals
     @State private var showMap = false
     @State private var instantOnly = false
+    @State private var savedOnly = false
+    @State private var savedShiftIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "ps_saved_shifts") ?? [])
+    @State private var undoRemovedSaved: (id: String, title: String)?
+    @State private var milestoneNotice: (title: String, detail: String)?
     @State private var radiusKm: Double = 30
     @State private var minPay: Double = 0
     @State private var selectedMapShift: ShiftDto?
@@ -144,6 +150,10 @@ struct WorkerTabsView: View {
                                 .frame(minHeight: 44)
                                 .onChange(of: instantOnly) { _, _ in Task { await loadFeedSection() } }
 
+                            Toggle("Saved (\(savedShiftIds.count))", isOn: $savedOnly)
+                                .toggleStyle(.button)
+                                .frame(minHeight: 44)
+
                             Picker("View", selection: $showMap) {
                                 Text("List").tag(false)
                                 Text("Map").tag(true)
@@ -151,6 +161,30 @@ struct WorkerTabsView: View {
                             .pickerStyle(.segmented)
                             .frame(width: 110)
                         }
+                        .padding(.horizontal)
+                    }
+
+                    if let m = milestoneNotice {
+                        MilestoneBurstBanner(title: m.title, detail: m.detail) {
+                            milestoneNotice = nil
+                        }
+                        .padding(.horizontal)
+                    }
+
+                    if let removed = undoRemovedSaved {
+                        HStack {
+                            Text("Removed \"\(removed.title)\" from saved.")
+                                .font(PartShiftFont.bodySmall)
+                            Spacer()
+                            Button("Undo") {
+                                toggleSavedShift(removed.id, title: removed.title)
+                            }
+                            .font(PartShiftFont.buttonSmall)
+                            .frame(minHeight: 44)
+                        }
+                        .padding(.horizontal, 12)
+                        .background(StitchColors.surfaceElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                         .padding(.horizontal)
                     }
 
@@ -215,29 +249,36 @@ struct WorkerTabsView: View {
                                 .padding()
                             }
                         }
-                    } else if feed.isEmpty && feedError == nil {
-                        VStack(spacing: 10) {
-                            Text("No matching shifts nearby")
-                                .font(PartShiftFont.titleMedium)
-                            Text("Try expanding your radius to 50km or selecting another city.")
-                                .font(PartShiftFont.bodySmall)
-                                .foregroundStyle(StitchColors.onSurfaceVariant)
-                            Button("Expand to 50km") {
-                                radiusKm = 50; minPay = 0; instantOnly = false
-                                Task { await loadFeedSection() }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .frame(minHeight: 44)
-                        }
-                        .padding()
-                        .stitchGlassCard()
-                        .padding()
-                        Spacer()
                     } else {
-                        List(feed) { shift in
+                        let visibleFeed = savedOnly ? feed.filter { savedShiftIds.contains($0.id) } : feed
+                        if visibleFeed.isEmpty && feedError == nil {
+                            if savedOnly {
+                                EmptyStatePanelView(
+                                    title: "No saved shifts yet",
+                                    description: "Bookmark or swipe left on a shift card to save it for later.",
+                                    actionLabel: "Show All Shifts"
+                                ) {
+                                    savedOnly = false
+                                }
+                                .padding()
+                            } else {
+                                EmptyStatePanelView(
+                                    title: "No matching shifts nearby",
+                                    description: "Try expanding your radius to 50km or selecting another city.",
+                                    actionLabel: "Expand to 50km"
+                                ) {
+                                    radiusKm = 50; minPay = 0; instantOnly = false
+                                    Task { await loadFeedSection() }
+                                }
+                                .padding()
+                            }
+                            Spacer()
+                        } else {
+                        List(visibleFeed) { shift in
                             let win = ShiftTimeFormatter.formatWindow(startAtIso: shift.startAt, endAtIso: shift.endAt, timezone: shift.timezone)
                             let spots = ShiftCapacityHelper.spotsLabel(required: shift.requiredHeadcount, filled: shift.filledHeadcount, serverRemainingSpots: shift.remainingSpots)
                             let full = ShiftCapacityHelper.isFull(required: shift.requiredHeadcount, filled: shift.filledHeadcount, serverRemainingSpots: shift.remainingSpots)
+                            let isSaved = savedShiftIds.contains(shift.id)
 
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(alignment: .top) {
@@ -280,17 +321,42 @@ struct WorkerTabsView: View {
                                     }
                                     .buttonStyle(.bordered)
                                     .frame(minHeight: 44)
+
+                                    Button {
+                                        toggleSavedShift(shift.id, title: shift.title)
+                                    } label: {
+                                        Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
+                                            .foregroundStyle(isSaved ? StitchColors.primary : StitchColors.onSurfaceVariant)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .accessibilityLabel(isSaved ? "Remove from saved shifts" : "Save shift")
                                 }
                             }
                             .padding(.vertical, 4)
                             .accessibilityElement(children: .contain)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(isSaved ? "Remove" : "Save") {
+                                    toggleSavedShift(shift.id, title: shift.title)
+                                }
+                                .tint(isSaved ? StitchColors.errorText : StitchColors.primary)
+                            }
+                        }
+                        .refreshable { await loadFeedSection() }
                         }
                     }
                 }
                 .navigationTitle("Find Shifts")
                 .toolbar {
-                    Button("Refresh") { Task { await loadFeedSection() } }
-                        .frame(minHeight: 44)
+                    ToolbarItem(placement: .topBarLeading) {
+                        PartShiftBrandMark(size: 26)
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button("Alerts") { showNotificationsSheet = true }
+                            .frame(minHeight: 44)
+                        Button("Refresh") { Task { await loadFeedSection() } }
+                            .frame(minHeight: 44)
+                    }
                 }
             }
             .tabItem { Label("Find Shifts", systemImage: "briefcase.fill") }
@@ -334,12 +400,17 @@ struct WorkerTabsView: View {
                                     HStack(spacing: 8) {
                                         let isShiftBusy = busyShiftId == app.shiftId
                                         if ["APPLIED", "SHORTLISTED", "CONFIRMED"].contains(app.status) {
-                                            Button(isShiftBusy ? "Withdrawing..." : "Withdraw") {
+                                            HoldToConfirmButton(
+                                                label: "Hold to Withdraw",
+                                                dialogTitle: "Withdraw Application?",
+                                                dialogMessage: app.status == "CONFIRMED"
+                                                    ? "You are confirmed for this shift. Withdrawing releases your spot."
+                                                    : "Withdraw your application for this shift?",
+                                                confirmLabel: "Withdraw",
+                                                isBusy: isShiftBusy
+                                            ) {
                                                 withdrawShift(shiftId: app.shiftId, fromDetail: false)
                                             }
-                                            .disabled(isShiftBusy)
-                                            .buttonStyle(.bordered)
-                                            .frame(minHeight: 44)
                                         }
                                         if app.status == "SHORTLISTED" || app.status == "CONFIRMED" {
                                             let enRouteKey = "enroute-\(app.shiftId)"
@@ -557,12 +628,29 @@ struct WorkerTabsView: View {
                                     .foregroundStyle(StitchColors.errorText)
                             }
                         }
+                        PartShiftStepProgress(
+                            currentStep: workerMe?.kycStatus == "VERIFIED" ? 4 : (selfieUploadedUrl != nil ? 3 : (idFrontUploadedUrl != nil ? 2 : 1)),
+                            totalSteps: 4,
+                            label: workerMe?.kycStatus == "VERIFIED" ? "KYC Verified" : "e-KYC Progress",
+                            indeterminate: kycSubmitting || idFrontUploading || selfieUploading
+                        )
                         Picker("Document", selection: $docType) {
                             Text("Aadhaar").tag("AADHAAR")
                             Text("PAN").tag("PAN")
                         }
                         .pickerStyle(.segmented)
                         TextField("\(docType) Number", text: $docNumberInput).frame(minHeight: 44)
+                        let trimmedDoc = docNumberInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let upperDoc = trimmedDoc.uppercased()
+                        let docValid = docType == "AADHAAR"
+                            ? (upperDoc.count == 12 && upperDoc.allSatisfy(\.isNumber))
+                            : (upperDoc.range(of: "^[A-Z]{5}[0-9]{4}[A-Z]$", options: .regularExpression) != nil)
+                        if !trimmedDoc.isEmpty {
+                            InputValidationHint(
+                                errorText: docValid ? nil : (docType == "AADHAAR" ? "Aadhaar must be 12 numeric digits." : "PAN must match AAAAA9999A (e.g. ABCDE1234F)."),
+                                successText: docValid ? "\(docType) format valid" : nil
+                            )
+                        }
                         TextField("Date of Birth (YYYY-MM-DD, 18+)", text: $dobInput).frame(minHeight: 44)
                         PhotosPicker(selection: $idFrontPickerItem, matching: .images) {
                             Text(
@@ -618,12 +706,14 @@ struct WorkerTabsView: View {
                         }
                         .disabled(pushBusy)
                         .frame(minHeight: 44)
-                        ForEach(notifications.prefix(3)) { n in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(n.title).font(PartShiftFont.labelLarge)
-                                Text(n.body).font(PartShiftFont.bodySmall).foregroundStyle(StitchColors.onSurfaceVariant)
-                            }
+                        Button("Manage Alerts (\(notifications.filter { $0.readAt == nil }.count) unread)") {
+                            showNotificationsSheet = true
                         }
+                        .frame(minHeight: 44)
+                    }
+
+                    Section {
+                        PartShiftBrandLockup(subtitle: "Worker App")
                     }
 
                     ThemeSelectorSection()
@@ -691,6 +781,17 @@ struct WorkerTabsView: View {
                     detailShift = nil
                     reportTarget = shift
                 }
+            )
+        }
+        .sheet(isPresented: $showNotificationsSheet) {
+            NotificationCenterSheetView(
+                notifications: notifications,
+                error: notificationsError,
+                onMarkRead: { id in
+                    _ = try? await api.markNotificationRead(id: id)
+                    await loadProfileSection()
+                },
+                onRefresh: { await loadProfileSection() }
             )
         }
         .sheet(item: $reportTarget) { shift in
@@ -774,6 +875,17 @@ struct WorkerTabsView: View {
         walletLoading = false
     }
 
+    private func toggleSavedShift(_ id: String, title: String) {
+        if savedShiftIds.contains(id) {
+            savedShiftIds.remove(id)
+            undoRemovedSaved = (id, title)
+        } else {
+            savedShiftIds.insert(id)
+            undoRemovedSaved = nil
+        }
+        UserDefaults.standard.set(Array(savedShiftIds), forKey: "ps_saved_shifts")
+    }
+
     private func applyToShift(_ shift: ShiftDto) {
         guard busyShiftId != shift.id else { return }
         busyShiftId = shift.id
@@ -781,6 +893,10 @@ struct WorkerTabsView: View {
             do {
                 let res = try await api.applyToShift(shiftId: shift.id)
                 banner = res.alreadyApplied == true ? "Already applied (\(res.status))." : "Applied! Status: \(res.status)"
+                if res.alreadyApplied != true, !UserDefaults.standard.bool(forKey: "ps_milestone_first_apply") {
+                    UserDefaults.standard.set(true, forKey: "ps_milestone_first_apply")
+                    milestoneNotice = ("First Shift Application Sent!", "Track your shortlist and 100m check-in details in Applications.")
+                }
                 detailShift = nil
                 await loadFeedSection()
                 await loadProfileSection()
@@ -1008,10 +1124,16 @@ struct ShiftDetailSheet: View {
                             SectionErrorBanner(message: wErr, onRetry: onWithdraw)
                         }
                         if ["APPLIED", "SHORTLISTED", "CONFIRMED"].contains(app.status) {
-                            Button(isBusy ? "Withdrawing..." : "Withdraw Application", role: .destructive, action: onWithdraw)
-                                .disabled(isBusy)
-                                .buttonStyle(.bordered)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                            HoldToConfirmButton(
+                                label: "Hold to Withdraw Application",
+                                dialogTitle: "Withdraw Application?",
+                                dialogMessage: app.status == "CONFIRMED"
+                                    ? "You are already CONFIRMED for this shift. Withdrawing releases your spot."
+                                    : "Withdraw your application for this shift?",
+                                confirmLabel: "Withdraw",
+                                isBusy: isBusy,
+                                onConfirm: onWithdraw
+                            )
                         }
                     } else {
                         Button(isBusy ? "Submitting..." : (isFull ? "Shift Full" : (shift.instantBook ? "Instant Book Shift" : "Apply for Shift")), action: onApply)

@@ -151,8 +151,8 @@ fun SectionErrorCard(
 
 @Composable
 fun SkeletonShiftCard(modifier: Modifier = Modifier) {
-    val reduceMotion = LocalReduceMotion.current
-    val tint = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (reduceMotion) 0.7f else 0.55f)
+    val pulseAlpha = rememberSkeletonPulseAlpha()
+    val tint = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = pulseAlpha)
     OutlinedCard(
         modifier = modifier.fillMaxWidth().height(136.dp),
         shape = RoundedCornerShape(16.dp),

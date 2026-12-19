@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch, getPortalHome, UserRole } from '@/lib/api';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { BrandLogo } from '@/components/BrandMark';
 import { PublicFooter } from '@/components/PublicFooter';
 import {
   ArrowLeft,
@@ -73,11 +74,8 @@ export default function TestAreaPage() {
           </Link>
         </div>
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-xs">
-            P
-          </div>
-          <span className="font-extrabold text-sm tracking-[-0.02em]">PARTSHIFT</span>
-          <ThemeToggle />
+          <BrandLogo size="sm" />
+          <ThemeToggle compact />
         </div>
       </header>
 

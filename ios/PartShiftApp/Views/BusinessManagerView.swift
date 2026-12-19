@@ -60,6 +60,7 @@ struct BusinessManagerView: View {
     @State private var postBusy = false
     @State private var postBanner: String?
     @State private var pendingDraft: ShiftPublishDraft?
+    @State private var bizMilestone: (title: String, detail: String)?
 
     @State private var banner = ""
 
@@ -130,6 +131,11 @@ struct BusinessManagerView: View {
                         if loading && shifts.isEmpty {
                             SkeletonCardView()
                             SkeletonCardView()
+                        } else if shifts.isEmpty && errorMessage == nil {
+                            EmptyStatePanelView(
+                                title: "No shifts posted yet",
+                                description: "Complete your GST verification and publish your first shift in the Post Shift tab."
+                            )
                         } else {
                             ForEach(shifts) { shift in
                                 let win = ShiftTimeFormatter.formatWindow(startAtIso: shift.startAt, endAtIso: shift.endAt, timezone: shift.timezone)
@@ -358,6 +364,9 @@ struct BusinessManagerView: View {
                 .background(StitchColors.background.ignoresSafeArea())
                 .navigationTitle("Live Roster")
                 .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        PartShiftBrandMark(size: 26)
+                    }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Button(unreadCount > 0 ? "Alerts (\(unreadCount))" : "Alerts") {
                             showNotificationsSheet = true
@@ -402,6 +411,21 @@ struct BusinessManagerView: View {
                         Section {
                             SectionErrorBanner(message: err) { Task { await loadCatalog() } }
                         }
+                    }
+                    if let m = bizMilestone {
+                        Section {
+                            MilestoneBurstBanner(title: m.title, detail: m.detail) {
+                                bizMilestone = nil
+                            }
+                        }
+                    }
+                    Section {
+                        PartShiftStepProgress(
+                            currentStep: pendingDraft != nil ? 2 : 1,
+                            totalSteps: 2,
+                            label: pendingDraft != nil ? "Review & Publish Shift" : "Shift Details & Pay",
+                            indeterminate: postBusy
+                        )
                     }
                     if let pBanner = postBanner {
                         Section {
@@ -519,6 +543,10 @@ struct BusinessManagerView: View {
                         }
                     }
 
+                    Section {
+                        PartShiftBrandLockup(subtitle: "Employer")
+                    }
+
                     ThemeSelectorSection()
 
                     AccountDeletionSection()
@@ -537,46 +565,15 @@ struct BusinessManagerView: View {
             .tag(2)
         }
         .sheet(isPresented: $showNotificationsSheet) {
-            NavigationStack {
-                List {
-                    if let err = notificationsError {
-                        Section {
-                            SectionErrorBanner(message: err) { Task { await loadNotifications() } }
-                        }
-                    }
-                    if notifications.isEmpty && notificationsError == nil {
-                        Text("No alerts yet. Applicant activity, moderation status, and payout updates appear here.")
-                            .font(PartShiftFont.bodySmall)
-                            .foregroundStyle(StitchColors.onSurfaceVariant)
-                    } else {
-                        ForEach(notifications) { n in
-                            HStack(alignment: .center, spacing: 8) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(n.title).font(PartShiftFont.labelLarge)
-                                    Text(n.body).font(PartShiftFont.bodySmall).foregroundStyle(StitchColors.onSurfaceVariant)
-                                }
-                                Spacer()
-                                if n.readAt == nil {
-                                    Button("Read") {
-                                        markNotificationRead(n.id)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .frame(minHeight: 44)
-                                }
-                            }
-                        }
-                    }
-                }
-                .navigationTitle("Alerts (\(unreadCount) unread)")
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Refresh") { Task { await loadNotifications() } }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Close") { showNotificationsSheet = false }
-                    }
-                }
-            }
+            NotificationCenterSheetView(
+                notifications: notifications,
+                error: notificationsError,
+                onMarkRead: { id in
+                    _ = try? await api.markNotificationRead(id: id)
+                    await loadNotifications()
+                },
+                onRefresh: { await loadNotifications() }
+            )
         }
         .sheet(isPresented: Binding(get: { checkoutOrder != nil && checkoutTargetShift != nil }, set: { if !$0 { checkoutOrder = nil; checkoutTargetShift = nil; checkoutStatusNote = nil } })) {
             if let shift = checkoutTargetShift, let ord = checkoutOrder {
@@ -919,6 +916,10 @@ struct BusinessManagerView: View {
                 ])
                 if res.shift.status == "OPEN" {
                     postBanner = "Published! Visible to verified workers nearby."
+                    if !UserDefaults.standard.bool(forKey: "ps_milestone_first_shift") {
+                        UserDefaults.standard.set(true, forKey: "ps_milestone_first_shift")
+                        bizMilestone = ("First Shift Published!", "Verified students nearby can now view and apply.")
+                    }
                 } else if res.shift.moderationStatus == "UNAVAILABLE_RETRY" {
                     postBanner = "Moderation Check Delayed — queued for review or retry."
                 } else {

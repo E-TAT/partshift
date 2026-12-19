@@ -8,6 +8,7 @@ import { OtpAuthFlow } from '@/components/OtpAuthFlow';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { PublicFooter } from '@/components/PublicFooter';
 import { OfflineBanner } from '@/components/PortalFeedback';
+import { BrandLoadingScreen, BrandLogo } from '@/components/BrandMark';
 import { Shield } from 'lucide-react';
 
 function AdminLoginContent() {
@@ -40,10 +41,7 @@ function AdminLoginContent() {
             href="/"
             className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-lg"
           >
-            <div className="w-8 h-8 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-sm">
-              P
-            </div>
-            <span className="font-extrabold text-base tracking-[-0.02em]">PARTSHIFT Ops</span>
+            <BrandLogo size="md" suffix="Ops" />
           </Link>
 
           <div className="flex items-center gap-2.5">

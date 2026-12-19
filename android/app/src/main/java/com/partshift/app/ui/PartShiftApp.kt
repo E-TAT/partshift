@@ -72,13 +72,37 @@ fun PartShiftApp(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        if (role == "WORKER") "PartShift Worker" else "On-Site Manager",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PartShiftBrandMark(size = 28.dp)
+                        Text(
+                            if (role == "WORKER") "PartShift Worker" else "On-Site Manager",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 },
                 actions = {
+                    val nextTheme = when (themeMode) {
+                        ThemeMode.SYSTEM -> ThemeMode.LIGHT
+                        ThemeMode.LIGHT -> ThemeMode.DARK
+                        ThemeMode.DARK -> ThemeMode.SYSTEM
+                    }
+                    IconButton(
+                        onClick = { onThemeChange(nextTheme) },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            when (themeMode) {
+                                ThemeMode.LIGHT -> Icons.Default.LightMode
+                                ThemeMode.DARK -> Icons.Default.DarkMode
+                                ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
+                            },
+                            contentDescription = "Theme: ${themeMode.label}. Tap to switch.",
+                        )
+                    }
                     IconButton(
                         onClick = { refreshSignal += 1 },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),

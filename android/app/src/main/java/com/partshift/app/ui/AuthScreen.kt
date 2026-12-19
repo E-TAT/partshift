@@ -111,10 +111,7 @@ fun AuthScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        "PARTSHIFT",
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.5).sp,
+                    PartShiftBrandLockup(
                         modifier = Modifier.semantics { heading() },
                     )
                 },
@@ -196,16 +193,30 @@ fun AuthScreen(
                 border = StitchTokens.cardBorder(),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PartShiftStepProgress(
+                        currentStep = if (otpSent) 2 else 1,
+                        totalSteps = 2,
+                        label = if (otpSent) "Verify OTP" else "Enter Mobile Number",
+                        indeterminate = isSending || isVerifying,
+                    )
                     if (!otpSent) {
+                        val phoneValid = phone.trim().length >= 10 && phone.trim().drop(1).all { it.isDigit() }
                         OutlinedTextField(
                             value = phone,
-                            onValueChange = { phone = it },
+                            onValueChange = {
+                                phone = it
+                                errorBanner = null
+                            },
+                            isError = !phoneValid && phone.length > 3,
                             label = { Text("Mobile Number (e.g. +919876543210)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { contentDescription = "Mobile number input" },
+                        )
+                        ValidatedInputFeedback(
+                            helperText = if (phoneValid) "Ready to send OTP" else "Include country code (e.g. +91)",
                         )
 
                         errorBanner?.let { msg ->
@@ -285,13 +296,20 @@ fun AuthScreen(
 
                         OutlinedTextField(
                             value = otp,
-                            onValueChange = { otp = it },
+                            onValueChange = {
+                                otp = it
+                                errorBanner = null
+                            },
+                            isError = otp.isNotEmpty() && otp.length !in 4..6,
                             label = { Text("6-Digit OTP") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { contentDescription = "6-digit OTP input" },
+                        )
+                        ValidatedInputFeedback(
+                            successText = if (otp.trim().length == 6 && otp.trim().all { it.isDigit() }) "6-digit code ready" else null,
                         )
 
                         errorBanner?.let { msg ->

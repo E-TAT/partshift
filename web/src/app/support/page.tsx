@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { PublicFooter } from '@/components/PublicFooter';
 import { OfflineBanner } from '@/components/PortalFeedback';
+import { BrandLogo } from '@/components/BrandMark';
 import { CheckCircle2, HelpCircle, Mail, Send } from 'lucide-react';
 
 const FAQS = [
@@ -69,10 +70,7 @@ export default function SupportPage() {
       <header className="sticky top-0 z-20 bg-light-surface/85 dark:bg-dark-surface/85 liquid-glass-subtle border-b border-light-outline/80 dark:border-dark-outline/80 px-4 sm:px-6 lg:px-12 py-3.5">
         <div className="max-w-[1100px] mx-auto flex items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-lg">
-            <div className="w-8 h-8 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-sm">
-              P
-            </div>
-            <span className="font-extrabold text-base tracking-[-0.02em]">PARTSHIFT</span>
+            <BrandLogo size="md" />
           </Link>
           <div className="flex items-center gap-2">
             <ThemeToggle compact />

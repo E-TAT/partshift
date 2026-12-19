@@ -265,7 +265,7 @@ export function SectionErrorCard({
 
 export function ShiftCardSkeleton({ count = 3 }: { count?: number }) {
   return (
-    <div className="space-y-3" aria-busy="true" aria-label="Loading content">
+    <div className="space-y-3 ps-fade-up motion-reduce:animate-none" aria-busy="true" aria-label="Loading content">
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
@@ -278,6 +278,53 @@ export function ShiftCardSkeleton({ count = 3 }: { count?: number }) {
           <div className="h-9 w-24 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated shrink-0" />
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * 11 · Empty-state transition: clearly distinguishes first-use, filtered zero results,
+ * and cleared lists with specific copy and one actionable next step.
+ */
+export function EmptyStatePanel({
+  title,
+  description,
+  actionLabel,
+  onAction,
+  kind = 'first-use',
+}: {
+  title: string;
+  description: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  kind?: 'first-use' | 'no-results' | 'cleared';
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-dashed border-light-outline dark:border-dark-outline p-8 text-center space-y-3 ps-fade-up motion-reduce:animate-none"
+    >
+      <p className="text-[11px] font-bold uppercase tracking-wider text-light-primary dark:text-dark-primary">
+        {kind === 'no-results'
+          ? 'No Matching Results'
+          : kind === 'cleared'
+            ? 'All Caught Up'
+            : 'Ready to Start'}
+      </p>
+      <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">{title}</p>
+      <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md mx-auto">
+        {description}
+      </p>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="min-h-[44px] px-5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+        >
+          {actionLabel}
+        </button>
+      )}
     </div>
   );
 }

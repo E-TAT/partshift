@@ -17,8 +17,16 @@ import {
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { NotificationCenter } from '@/components/NotificationCenter';
 import { AccountDeletionSection } from '@/components/AccountDeletionSection';
+import { BrandLoadingScreen, BrandLogo } from '@/components/BrandMark';
+import {
+  FieldFeedback,
+  MilestoneBurst,
+  StepProgressBar,
+  triggerMilestoneOnce,
+} from '@/components/MotionPrimitives';
 import {
   AccessDeniedScreen,
+  EmptyStatePanel,
   OfflineBanner,
   RealtimeStatusBadge,
   SectionErrorCard,
@@ -154,6 +162,7 @@ function BusinessDashboardContent() {
   const [tab, setTab] = useState<'shifts' | 'venues' | 'analytics'>('shifts');
   const [statusMsg, setStatusMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
+  const [milestone, setMilestone] = useState<{ id: string; title: string; detail: string } | null>(null);
   const [scheduleError, setScheduleError] = useState('');
   const [payRateError, setPayRateError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -508,6 +517,13 @@ function BusinessDashboardContent() {
       setReviewStep(false);
       if (res.shift?.status === 'OPEN') {
         setStatusMsg('Published — Visible to verified workers nearby.');
+        if (triggerMilestoneOnce('business_first_shift')) {
+          setMilestone({
+            id: `shift-${Date.now()}`,
+            title: 'First Shift Published!',
+            detail: 'Your shift is live in worker discovery within your venue geofence.',
+          });
+        }
       } else if (res.shift?.moderationStatus === 'UNAVAILABLE_RETRY') {
         setStatusMsg(
           'Moderation Check Delayed — Automated screening was unavailable. Use Retry Screening or wait for manual Ops review.',
@@ -676,6 +692,7 @@ function BusinessDashboardContent() {
         amount: order.amountPaise,
         currency: order.currency || 'INR',
         name: 'PARTSHIFT',
+        image: `${typeof window !== 'undefined' ? window.location.origin : ''}/brand/icon-192.png`,
         description: `Shift Settlement (${order.gatewayOrderId})`,
         order_id: order.gatewayOrderId,
         handler: async (response: {
@@ -959,6 +976,10 @@ function BusinessDashboardContent() {
     }
   }
 
+  if (authState === 'loading') {
+    return <BrandLoadingScreen label="Loading Employer Operations…" />;
+  }
+
   if (authState === 'denied') {
     return (
       <AccessDeniedScreen
@@ -1012,10 +1033,7 @@ function BusinessDashboardContent() {
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between px-1">
             <Link href="/" className="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-lg">
-              <div className="w-7 h-7 rounded-[6px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-extrabold text-xs">
-                P
-              </div>
-              <span className="font-extrabold text-sm tracking-[-0.02em]">PARTSHIFT</span>
+              <BrandLogo size="sm" />
             </Link>
             {business?.proTier && <span className="text-xs font-medium text-light-primary dark:text-dark-primary">Pro</span>}
           </div>
@@ -1110,6 +1128,9 @@ function BusinessDashboardContent() {
                 className="min-h-[44px] pl-9 pr-4 rounded-full bg-light-background dark:bg-dark-background border border-light-outline dark:border-dark-outline text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
               />
             </div>
+            <div className="lg:hidden mr-1">
+              <BrandLogo variant="symbol" size="sm" />
+            </div>
             <NotificationCenter onStatusMessage={setStatusMsg} />
             <div className="lg:hidden">
               <ThemeToggle compact />
@@ -1139,6 +1160,7 @@ function BusinessDashboardContent() {
         </header>
 
         <main className="p-4 sm:p-6 lg:p-8 max-w-[1280px] w-full space-y-6">
+          <MilestoneBurst milestone={milestone} onDismiss={() => setMilestone(null)} />
           <div aria-live="polite" className="space-y-2">
             {statusMsg && (
               <div className="p-3.5 rounded-xl bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-xs font-semibold flex items-center justify-between gap-2">
@@ -1201,20 +1223,27 @@ function BusinessDashboardContent() {
           {tab === 'shifts' && (
             <div className="grid lg:grid-cols-12 gap-6 items-start">
               {/* Left 5 cols: Post a Shift FIRST + Shift List */}
-              <div className="lg:col-span-5 space-y-5">
+              <div className="lg:col-span-5 min-w-0 space-y-5">
                 <section
                   aria-label="Post a Shift"
                   className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 space-y-3.5"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-bold text-base flex items-center gap-1.5">
                       <Plus className="w-4 h-4 text-light-primary dark:text-dark-primary" aria-hidden="true" />
                       Post a Shift
                     </h2>
-                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-semibold">
+                    <span className="shrink-0 text-[11px] px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-semibold">
                       Step {reviewStep ? '2 of 2: Review' : '1 of 2: Details'}
                     </span>
                   </div>
+
+                  <StepProgressBar
+                    currentStep={reviewStep ? 2 : 1}
+                    totalSteps={2}
+                    label={reviewStep ? 'Review & Publish Shift' : 'Shift Details & Schedule'}
+                    indeterminate={isSubmitting}
+                  />
 
                   {!reviewStep ? (
                     <form
@@ -1453,11 +1482,10 @@ function BusinessDashboardContent() {
                           <p id="shift-payrate-hint" className="sr-only">
                             Minimum pay rate is ₹100.
                           </p>
-                          {payRateError && (
-                            <p id="shift-payrate-error" role="alert" className="mt-1 text-[11px] font-medium text-error dark:text-error-dark">
-                              {payRateError}
-                            </p>
-                          )}
+                          <FieldFeedback
+                            id="shift-payrate-error"
+                            error={payRateError}
+                          />
                         </div>
                       </div>
 
@@ -1555,8 +1583,24 @@ function BusinessDashboardContent() {
                   <h3 className="font-semibold text-xs uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Posted Shifts ({filteredShifts.length})
                   </h3>
-                  {shiftsLoading ? (
+                  {shiftsLoading && shifts.length === 0 ? (
                     <ShiftCardSkeleton count={2} />
+                  ) : filteredShifts.length === 0 ? (
+                    searchQuery ? (
+                      <EmptyStatePanel
+                        kind="no-results"
+                        title={`No shifts match "${searchQuery}"`}
+                        description="Try another title or venue name, or clear your search filter."
+                        actionLabel="Clear Search"
+                        onAction={() => setSearchQuery('')}
+                      />
+                    ) : (
+                      <EmptyStatePanel
+                        kind="first-use"
+                        title="No shifts posted yet"
+                        description="Complete your GST verification and use the Post a Shift form above to publish your first shift."
+                      />
+                    )
                   ) : (
                     filteredShifts.map((s) => {
                       const statusLabel =
@@ -1635,7 +1679,7 @@ function BusinessDashboardContent() {
               </div>
 
               {/* Right 7 cols: Active Shift Roster, Capacity, Kiosk & Settlement */}
-              <div className="lg:col-span-7 space-y-5">
+              <div className="lg:col-span-7 min-w-0 space-y-5">
                 {activeShift && (
                   <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-5 sm:p-6 space-y-5">
                     <div className="flex flex-wrap items-start justify-between gap-4 border-b border-light-outline dark:border-dark-outline pb-4">
@@ -2360,6 +2404,17 @@ function BusinessDashboardContent() {
               <h2 id="checkout-modal-title" className="text-lg font-bold tracking-[-0.015em] mt-2">
                 Confirm Split Settlement Checkout
               </h2>
+              {isSubmitting && (
+                <div className="mt-3">
+                  <StepProgressBar
+                    currentStep={1}
+                    totalSteps={1}
+                    indeterminate
+                    label="Processing Payment Confirmation"
+                    helperText="Waiting for Razorpay signature verification — do not close this window."
+                  />
+                </div>
+              )}
             </div>
 
             {checkoutModal.fromMobileHandoff && (
@@ -2663,13 +2718,7 @@ function BusinessDashboardContent() {
 
 export default function BusinessDashboard() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-light-background dark:bg-dark-background p-8 flex items-center justify-center text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Loading Employer Operations…
-        </div>
-      }
-    >
+    <Suspense fallback={<BrandLoadingScreen label="Loading Employer Operations…" />}>
       <BusinessDashboardContent />
     </Suspense>
   );

@@ -14,6 +14,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../../common/auth.guard';
 import { AdaptersService } from '../../integrations/adapters.service';
 import { SettlementService } from './settlement.service';
+import { PARTSHIFT_BRAND_MARK_DATA_URI } from './brand-mark.constant';
 
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -136,9 +137,9 @@ export class PaymentsController {
 
     return {
       invoiceNumber: payment.invoiceNumber,
-      html: `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(payment.invoiceNumber)}</title>
-<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:32px auto;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #e2e8f0;padding:10px;text-align:left}.right{text-align:right}</style></head>
-<body><h2>PartShift Technologies — GST Tax Invoice</h2>
+        html: `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(payment.invoiceNumber)}</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:720px;margin:32px auto;color:#0f172a;padding:0 16px}.brand-bar{display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:18px;border-bottom:2px solid #e2e8f0}.brand-badge{width:40px;height:40px;border-radius:10px;background:#292C30;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}.brand-badge img{width:28px;height:28px;display:block}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #e2e8f0;padding:10px;text-align:left}.right{text-align:right}</style></head>
+<body><div class="brand-bar"><span class="brand-badge"><img src="${PARTSHIFT_BRAND_MARK_DATA_URI}" alt="PARTSHIFT logo"/></span><div><div style="font-size:12px;font-weight:700;letter-spacing:0.06em;color:#16804D">PARTSHIFT</div><h2 style="margin:2px 0 0;font-size:19px">PartShift Technologies — GST Tax Invoice</h2></div></div>
 <p><strong>Invoice #:</strong> ${escapeHtml(payment.invoiceNumber)}<br/>
 <strong>Billed To:</strong> ${escapeHtml(payment.business.companyName)} (GSTIN: ${escapeHtml(payment.business.gstin || 'Unregistered')})<br/>
 <strong>Shift:</strong> ${escapeHtml(payment.shift.title)} — ${escapeHtml(payment.shift.venue.name)}<br/>

@@ -5,10 +5,61 @@
 body {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes psFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes psShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+@keyframes psParticlePop {
+  0% {
+    opacity: 0.95;
+    transform: rotate(var(--ps-angle, 0deg)) translateX(2px) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--ps-angle, 0deg)) translateX(var(--ps-dist, 28px)) scale(0.25);
+  }
+}
+
+.ps-fade-up {
+  animation: psFadeUp 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ps-shake {
+  animation: psShake 240ms ease-in-out;
+}
+
+.ps-particle-dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: #35b87f;
+  animation: psParticlePop 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Preserves natural browser touch scroll while gently containing modal/drawer edges */
+.ps-drawer-scroll {
+  overscroll-behavior-y: contain;
 }
 
 /* Restrained glass strictly for sticky headers/navbars, never on scrolling list cards */

@@ -15,6 +15,16 @@ function applyTheme(mode: ThemeMode) {
   document.documentElement.dataset.themeMode = mode;
 }
 
+const OPTIONS: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
+  { id: 'light', label: 'Light', icon: Sun },
+  { id: 'dark', label: 'Dark', icon: Moon },
+  { id: 'system', label: 'System', icon: Monitor },
+];
+
+/**
+ * 01 · Theme switching: Light, Dark, and System selector persisted to localStorage
+ * and synced with the pre-hydration startup script in layout.tsx.
+ */
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const [mode, setMode] = useState<ThemeMode>('system');
 
@@ -40,9 +50,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  function cycleTheme() {
-    const order: ThemeMode[] = ['light', 'dark', 'system'];
-    const next = order[(order.indexOf(mode) + 1) % order.length];
+  function selectTheme(next: ThemeMode) {
     setMode(next);
     try {
       localStorage.setItem(STORAGE_KEY, next);
@@ -52,25 +60,34 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     applyTheme(next);
   }
 
-  const label =
-    mode === 'light'
-      ? 'Theme: Light (switch to Dark)'
-      : mode === 'dark'
-        ? 'Theme: Dark (switch to System)'
-        : 'Theme: System (switch to Light)';
-
   return (
-    <button
-      type="button"
-      onClick={cycleTheme}
-      aria-label={label}
-      title={label}
-      className="min-h-[44px] min-w-[44px] px-3 rounded-full bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline inline-flex items-center justify-center gap-1.5 text-xs font-medium text-light-on-surface dark:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
+    <div
+      role="group"
+      aria-label="Theme preference"
+      className="inline-flex items-center p-0.5 rounded-full bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline"
     >
-      {mode === 'light' && <Sun className="w-4 h-4" aria-hidden="true" />}
-      {mode === 'dark' && <Moon className="w-4 h-4" aria-hidden="true" />}
-      {mode === 'system' && <Monitor className="w-4 h-4" aria-hidden="true" />}
-      {!compact && <span className="capitalize">{mode}</span>}
-    </button>
+      {OPTIONS.map((opt) => {
+        const Icon = opt.icon;
+        const active = mode === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => selectTheme(opt.id)}
+            aria-pressed={active}
+            aria-label={`Switch theme to ${opt.label}`}
+            title={`${opt.label} theme`}
+            className={`min-h-[38px] ${compact ? 'px-2.5' : 'px-3'} rounded-full inline-flex items-center justify-center gap-1 text-xs font-medium transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
+              active
+                ? 'bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary font-semibold shadow-sm'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+            {!compact && <span>{opt.label}</span>}
+          </button>
+        );
+      })}
+    </div>
   );
 }

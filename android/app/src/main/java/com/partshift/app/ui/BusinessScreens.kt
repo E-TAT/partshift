@@ -1,6 +1,7 @@
 package com.partshift.app.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,6 +109,8 @@ fun BusinessPortal(
     var postBusy by remember { mutableStateOf(false) }
     var postResultBanner by remember { mutableStateOf<String?>(null) }
     var pendingShiftReview by remember { mutableStateOf<CreateShiftReq?>(null) }
+    val bizPrefs = remember { context.getSharedPreferences("partshift_ui_prefs", Context.MODE_PRIVATE) }
+    var bizMilestone by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     fun handleFailure(t: Throwable): String {
         val fail = ApiErrorMapper.fromThrowable(t)
@@ -264,50 +267,15 @@ fun BusinessPortal(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) { Text("Refresh") }
                 }
-                notificationsError?.let { err ->
-                    SectionErrorCard(message = err, onRetry = { scope.launch { loadNotifications() } })
-                }
-                if (notifications.isEmpty() && notificationsError == null) {
-                    Text(
-                        "No notifications yet. Applicant activity, shift approvals, and settlement updates appear here.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    notifications.take(20).forEach { n ->
-                        OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), border = StitchTokens.cardBorder()) {
-                            Row(
-                                Modifier.padding(12.dp).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(n.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (n.readAt == null) {
-                                    TextButton(
-                                        enabled = busyActionKey != "read-${n.id}",
-                                        onClick = {
-                                            busyActionKey = "read-${n.id}"
-                                            scope.launch {
-                                                try {
-                                                    ApiClient.api.markNotificationRead(n.id)
-                                                    loadNotifications()
-                                                } catch (t: Throwable) {
-                                                    onStatusBanner(handleFailure(t))
-                                                } finally {
-                                                    busyActionKey = null
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                    ) { Text("Read") }
-                                }
-                            }
-                        }
-                    }
-                }
+                NotificationBatchSection(
+                    notifications = notifications,
+                    error = notificationsError,
+                    onMarkRead = { id ->
+                        ApiClient.api.markNotificationRead(id)
+                        loadNotifications()
+                    },
+                    onRefresh = { loadNotifications() },
+                )
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -589,6 +557,11 @@ fun BusinessPortal(
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(2) { SkeletonShiftCard() }
                     }
+                } else if (shifts.isEmpty() && rosterError == null) {
+                    EmptyStateCard(
+                        title = "No shifts posted yet",
+                        description = "Publish your first shift in the Post Shift tab to start screening verified students.",
+                    )
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(shifts, key = { it.id }) { sh ->
@@ -928,6 +901,15 @@ fun BusinessPortal(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { heading() },
                 )
+                PartShiftStepProgress(
+                    currentStep = if (pendingShiftReview != null) 2 else 1,
+                    totalSteps = 2,
+                    label = if (pendingShiftReview != null) "Review & Publish Shift" else "Shift Details & Pay",
+                    indeterminate = postBusy,
+                )
+                bizMilestone?.let { (mTitle, mDetail) ->
+                    MilestoneBurstBanner(title = mTitle, detail = mDetail, onDismiss = { bizMilestone = null })
+                }
 
                 bizMeError?.let { err ->
                     SectionErrorCard(message = err, onRetry = { scope.launch { loadBizMe() } })
@@ -1121,6 +1103,10 @@ fun BusinessPortal(
                                                 res.shift.moderationStatus == "UNAVAILABLE_RETRY" -> "Moderation Check Delayed — queued for review or retry."
                                                 else -> "Under Review — hidden from discovery until Trust & Safety approves."
                                             }
+                                            if (res.shift.status == "OPEN" && !bizPrefs.getBoolean("milestone_first_shift", false)) {
+                                                bizPrefs.edit().putBoolean("milestone_first_shift", true).apply()
+                                                bizMilestone = "First Shift Published!" to "Verified workers near your venue can now discover and apply."
+                                            }
                                             pendingShiftReview = null
                                             titleInput = ""
                                             descInput = ""
@@ -1238,38 +1224,19 @@ fun BusinessPortal(
                             },
                         ) { Text(if (pushBusy) "Syncing..." else "Enable / Refresh Push Alerts") }
 
-                        notificationsError?.let { err ->
-                            SectionErrorCard(message = err, onRetry = { scope.launch { loadNotifications() } })
-                        }
-                        notifications.take(5).forEach { n ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(n.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (n.readAt == null) {
-                                    TextButton(
-                                        enabled = busyActionKey != "read-${n.id}",
-                                        onClick = {
-                                            busyActionKey = "read-${n.id}"
-                                            scope.launch {
-                                                try {
-                                                    ApiClient.api.markNotificationRead(n.id)
-                                                    loadNotifications()
-                                                } catch (t: Throwable) {
-                                                    onStatusBanner(handleFailure(t))
-                                                } finally {
-                                                    busyActionKey = null
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                    ) { Text("Read") }
-                                }
-                            }
-                        }
+                        NotificationBatchSection(
+                            notifications = notifications,
+                            error = notificationsError,
+                            onMarkRead = { id ->
+                                ApiClient.api.markNotificationRead(id)
+                                loadNotifications()
+                            },
+                            onRefresh = { loadNotifications() },
+                        )
                     }
                 }
+
+                PartShiftBrandLockup(subtitle = "Employer", modifier = Modifier.padding(top = 4.dp))
 
                 ThemeSelectorCard(themeMode = themeMode, onThemeChange = onThemeChange)
 

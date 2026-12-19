@@ -173,6 +173,9 @@ struct LiquidGlassCardModifier: ViewModifier {
 }
 
 struct SkeletonCardView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulsing = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -196,6 +199,13 @@ struct SkeletonCardView: View {
         }
         .frame(height: 120)
         .stitchGlassCard()
+        .opacity(reduceMotion ? 0.85 : (pulsing ? 0.55 : 0.95))
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                pulsing = true
+            }
+        }
         .accessibilityHidden(true)
     }
 }

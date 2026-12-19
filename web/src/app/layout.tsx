@@ -5,6 +5,16 @@ export const metadata: Metadata = {
   title: 'PARTSHIFT — On-Demand Hyperlocal Shift Staffing',
   description:
     'Verified 18+ shift staffing for hospitality, catering, events, retail, and logistics—with 100m geofenced check-in and direct UPI split payouts.',
+  icons: {
+    icon: '/icon.png',
+    apple: '/apple-icon.png',
+  },
+  openGraph: {
+    title: 'PARTSHIFT — On-Demand Hyperlocal Shift Staffing',
+    description:
+      'Verified 18+ shift staffing connecting college students and nearby employers with geofenced check-in and direct UPI payouts.',
+    images: ['/opengraph-image.png'],
+  },
 };
 
 const themeInitScript = `

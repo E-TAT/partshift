@@ -1,15 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { BrandLogo } from '@/components/BrandMark';
 
 export function PublicFooter() {
   return (
     <footer className="border-t border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface mt-auto">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-12 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-        <div className="space-y-1">
-          <div className="font-bold text-light-on-surface dark:text-dark-on-surface tracking-[-0.01em]">
-            PARTSHIFT Technologies
-          </div>
+        <div className="space-y-1.5">
+          <BrandLogo size="sm" suffix="Technologies" />
           <p>
             Verified 18+ shift staffing ·{' '}
             <a

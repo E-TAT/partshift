@@ -43,20 +43,9 @@ struct AuthView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
 
-                    HStack(spacing: 10) {
-                        Text("P")
-                            .font(PartShiftFont.titleMedium)
-                            .frame(width: 34, height: 34)
-                            .background(StitchColors.primary)
-                            .foregroundStyle(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .accessibilityHidden(true)
-                        Text("PARTSHIFT")
-                            .font(PartShiftFont.brandStatement)
-                            .tracking(-0.4)
-                            .accessibilityAddTraits(.isHeader)
-                        Spacer()
-                    }
+                    PartShiftBrandLockup()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Verified shift staffing, settled in real time.")
@@ -72,6 +61,13 @@ struct AuthView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     VStack(spacing: 14) {
+                        PartShiftStepProgress(
+                            currentStep: otpSent ? 2 : 1,
+                            totalSteps: 2,
+                            label: otpSent ? "Verify OTP" : "Enter Mobile Number",
+                            indeterminate: isSending || isVerifying
+                        )
+
                         // PS-01: Only WORKER & BUSINESS public roles (no Admin self-signup)
                         Picker("Role", selection: $role) {
                             Text("Worker").font(PartShiftFont.labelLarge).tag("WORKER")
@@ -93,6 +89,12 @@ struct AuthView: View {
                                 .keyboardType(.phonePad)
                                 .frame(minHeight: 44)
                                 .accessibilityLabel("Mobile number")
+
+                            InputValidationHint(
+                                helperText: phone.trimmingCharacters(in: .whitespaces).count >= 10
+                                    ? nil
+                                    : "Include country code (e.g. +91)"
+                            )
 
                             if !errorMessage.isEmpty {
                                 SectionErrorBanner(message: errorMessage) {
