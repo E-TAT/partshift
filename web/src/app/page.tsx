@@ -24,27 +24,6 @@ interface MarketplaceShiftPreview {
   instantBook?: boolean;
 }
 
-const ILLUSTRATIVE_SHIFTS: MarketplaceShiftPreview[] = [
-  {
-    id: 'sample-1',
-    title: 'Wedding Banquet Steward · Koramangala Hall',
-    cityName: 'Bengaluru',
-    payRate: 220,
-    payType: 'HOURLY',
-    spotsRemaining: 4,
-    instantBook: true,
-  },
-  {
-    id: 'sample-2',
-    title: 'Tech Summit Setup Crew · Indiranagar',
-    cityName: 'Bengaluru',
-    payRate: 200,
-    payType: 'HOURLY',
-    spotsRemaining: 6,
-    instantBook: false,
-  },
-];
-
 function HomePageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -57,6 +36,7 @@ function HomePageContent() {
   const [selectedRole, setSelectedRole] = useState<'WORKER' | 'BUSINESS'>(queryRole);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ role: string } | null>(null);
+  const [reload, setReload] = useState(0);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summary, setSummary] = useState<{
     activeCitiesCount: number;
@@ -105,7 +85,7 @@ function HomePageContent() {
       })
       .catch(() => {
         if (!active) return;
-        setSummary({ activeCitiesCount: 0, openPositionsCount: 0, shifts: [] });
+        setSummary(null);
       })
       .finally(() => {
         if (active) setSummaryLoading(false);
@@ -113,7 +93,7 @@ function HomePageContent() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reload]);
 
   function handleRoleCta(role: 'WORKER' | 'BUSINESS') {
     if (sessionUser?.role === role) {
@@ -136,7 +116,7 @@ function HomePageContent() {
   }
 
   const hasLiveShifts = Boolean(summary && summary.shifts.length > 0);
-  const displayedShifts = hasLiveShifts ? summary!.shifts : ILLUSTRATIVE_SHIFTS;
+  const displayedShifts = summary?.shifts ?? [];
 
   return (
     <div className="min-h-screen flex flex-col bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background overflow-x-hidden">
@@ -258,20 +238,15 @@ function HomePageContent() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline dark:border-dark-outline pb-3.5">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-[15px] tracking-[-0.01em]">
-                    {hasLiveShifts ? 'Live Shift Marketplace' : 'Sample Shift Preview (Illustrative)'}
+                    Shift marketplace
                   </span>
-                  {!hasLiveShifts && !summaryLoading && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container text-[11px] font-semibold">
-                      Illustrative Example
-                    </span>
-                  )}
                 </div>
                 <span className="text-xs font-medium text-light-primary dark:text-dark-primary tabular-nums">
                   {summaryLoading
                     ? 'Checking live shifts…'
                     : hasLiveShifts
-                      ? `${summary?.openPositionsCount || summary?.shifts.length} open spots · ${summary?.activeCitiesCount || 1} active cities`
-                      : 'Sign in to view live shifts in your city'}
+                      ? `${summary?.openPositionsCount} open spots · ${summary?.activeCitiesCount} active cities`
+                      : ''}
                 </span>
               </div>
 
@@ -279,6 +254,12 @@ function HomePageContent() {
                 <div className="space-y-3" aria-busy="true">
                   <div className="h-[72px] rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated animate-pulse motion-reduce:animate-none" />
                   <div className="h-[72px] rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated animate-pulse motion-reduce:animate-none" />
+                </div>
+              ) : !hasLiveShifts ? (
+                <div role="status" className="text-sm py-3">
+                  {summary ? "No open shifts right now. Check back soon." : (
+                    <>We couldn’t load shifts. <button type="button" className="underline min-h-[44px]" onClick={() => setReload(n => n + 1)}>Try again</button></>
+                  )}
                 </div>
               ) : (
                 displayedShifts.map((shift) => (

@@ -77,8 +77,12 @@ fun openExternalUrl(context: Context, url: String) {
 fun SupportLinksRow(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val webBase = BuildConfig.WEB_BASE_URL.trimEnd('/')
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        TextButton(onClick = { openExternalUrl(context, "https://wa.me/919400068436") }) {
+            Text("WhatsApp +91 94000 68436")
+        }
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -110,6 +114,7 @@ fun SupportLinksRow(modifier: Modifier = Modifier) {
         ) {
             Text("Terms")
         }
+    }
     }
 }
 

@@ -68,7 +68,8 @@ struct WorkerMiniDto: Codable {
     let reliabilityScore: Double
 }
 
-struct ApplicationDto: Codable, Identifiable {
+// ShiftDto.myApplication also points here. Use a reference to break the value-type cycle.
+final class ApplicationDto: Codable, Identifiable {
     let id: String
     let shiftId: String
     let status: String

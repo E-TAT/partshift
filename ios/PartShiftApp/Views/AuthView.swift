@@ -3,13 +3,7 @@ import SwiftUI
 struct AuthView: View {
     @ObservedObject var api = ApiClient.shared
     @State private var role = "WORKER"
-    @State private var phone: String = {
-        #if DEBUG
-        return "+919777700001"
-        #else
-        return "+91"
-        #endif
-    }()
+    @State private var phone = "+91"
     @State private var otp = ""
     @State private var otpSent = false
     @State private var otpChannel = "WhatsApp / SMS"
@@ -76,11 +70,6 @@ struct AuthView: View {
                         .pickerStyle(.segmented)
                         .disabled(otpSent)
                         .accessibilityLabel("Select account role")
-                        .onChange(of: role) { _, newRole in
-                            #if DEBUG
-                            phone = newRole == "WORKER" ? "+919777700001" : "+919888800001"
-                            #endif
-                        }
 
                         if !otpSent {
                             TextField("Mobile Number (e.g. +919876543210)", text: $phone)
@@ -118,31 +107,6 @@ struct AuthView: View {
                             .disabled(isSending)
                             .accessibilityLabel("Send verification OTP")
 
-                            #if DEBUG
-                            Divider()
-                            Text("Debug Sandbox Shortcuts (hidden in Release)")
-                                .font(PartShiftFont.labelSmall)
-                                .foregroundStyle(StitchColors.onSurfaceVariant)
-                            HStack(spacing: 10) {
-                                Button("Demo Worker") {
-                                    role = "WORKER"
-                                    phone = "+919777700001"
-                                    otp = "123456"
-                                    Task { await verifyOtp() }
-                                }
-                                .buttonStyle(.bordered)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-
-                                Button("Demo Manager") {
-                                    role = "BUSINESS"
-                                    phone = "+919888800001"
-                                    otp = "123456"
-                                    Task { await verifyOtp() }
-                                }
-                                .buttonStyle(.bordered)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            #endif
                         } else {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("OTP sent via \(otpChannel)")

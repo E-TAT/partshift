@@ -23,10 +23,17 @@ export class AdaptersService {
   }
 
   isLiveGateway(): boolean {
-    return (
-      !this.isPlaceholder(process.env.RAZORPAY_KEY_ID) &&
-      !this.isPlaceholder(process.env.RAZORPAY_KEY_SECRET)
-    );
+    const mode = process.env.RAZORPAY_MODE ?? 'test';
+    const key = process.env.RAZORPAY_KEY_ID;
+    const secret = process.env.RAZORPAY_KEY_SECRET;
+    if (mode === 'sandbox' && !key && !secret && process.env.NODE_ENV !== 'production') return false;
+    if (!key && !secret && !process.env.RAZORPAY_MODE && process.env.NODE_ENV !== 'production') return false;
+    if (!['test', 'live'].includes(mode) || !key?.startsWith('rzp_' + mode + '_') ||
+        this.isPlaceholder(key) || this.isPlaceholder(secret) ||
+        (mode === 'live' && this.isPlaceholder(process.env.RAZORPAY_WEBHOOK_SECRET))) {
+      throw new ServiceUnavailableException('Razorpay credentials missing or inconsistent with RAZORPAY_MODE');
+    }
+    return true;
   }
 
   getGatewayKeyId(): string {
@@ -386,6 +393,9 @@ export class AdaptersService {
       });
     }
 
+    if (process.env.NODE_ENV !== 'test' && process.env.TESTING !== 'true') {
+      throw new ServiceUnavailableException({ code: 'OTP_PROVIDER_UNAVAILABLE', message: 'Real OTP delivery is required' });
+    }
     if (process.env.NODE_ENV !== 'test') {
       const maskedPhone = phone.length > 4 ? `••••${phone.slice(-4)}` : '••••';
       console.log(`[OTP-SANDBOX] To=${maskedPhone} OTP=${otp}`);

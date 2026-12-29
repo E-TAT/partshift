@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://partshift.in'),
   title: 'PARTSHIFT — On-Demand Hyperlocal Shift Staffing',
   description:
     'Verified 18+ shift staffing for hospitality, catering, events, retail, and logistics—with 100m geofenced check-in and direct UPI split payouts.',

@@ -8,6 +8,10 @@ PartShift connects **verified 18+ workers** (students, job seekers, gig workers)
 - **Native Android App (`android/`)**: Kotlin + Jetpack Compose + Material 3 (Worker App + Business On-Site Manager Mode)
 - **Native iOS App (`ios/`)**: Swift + SwiftUI (Worker App + Business On-Site Manager Mode)
 
+## College presentation
+
+Run `npm run start:college` from `backend` and `npm run dev` from `web` in separate terminals. See [the presentation checklist](docs/college-release.md). This uses a separate persistent SQLite database with no sample accounts. Keep the backend terminal private.
+
 ## Quick Start (Local Development)
 
 1. Copy `.env.example` to `.env` (or use defaults in local dev).
@@ -27,7 +31,6 @@ PartShift connects **verified 18+ workers** (students, job seekers, gig workers)
    cd backend
    npm install
    npx prisma db push
-   npm run seed
    npm run start:dev
    ```
 5. Start Website (`http://localhost:3000`):

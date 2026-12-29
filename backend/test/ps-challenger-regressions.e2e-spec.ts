@@ -708,7 +708,7 @@ describe('PartShift Challenger Regression Suite (Uncovered Security & Concurrenc
       .post('/api/v1/public/account-deletion/submit')
       .send({ phone: delPhone, otp: '123456', reason: 'Bypass attempt' })
       .expect(400);
-    delete process.env.TESTING;
+    process.env.TESTING = 'true'; // Restore the isolated fixture login for the next assertion.
 
     // 6. Banned user cannot refresh session tokens
     const banPhone = '+919444400010';

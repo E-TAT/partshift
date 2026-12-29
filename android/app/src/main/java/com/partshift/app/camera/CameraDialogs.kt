@@ -19,7 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -32,6 +32,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 @Composable
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
 fun QrScannerDialog(
     onQrDetected: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -120,6 +121,7 @@ fun QrScannerDialog(
 }
 
 @Composable
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
 fun SelfieLivenessDialog(
     onCapturedBase64: (String) -> Unit,
     onDismiss: () -> Unit,

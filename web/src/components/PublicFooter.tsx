@@ -18,6 +18,7 @@ export function PublicFooter() {
               support@partshift.in
             </a>
           </p>
+          <div className="flex flex-wrap gap-x-4 font-semibold underline"><a className="inline-flex items-center min-h-[44px]" href="tel:+919400068436">+91 94000 68436</a><a className="inline-flex items-center min-h-[44px]" href="https://wa.me/919400068436">WhatsApp PartShift</a></div>
         </div>
 
         <nav aria-label="Public resources" className="flex flex-wrap items-center gap-x-5 gap-y-2">

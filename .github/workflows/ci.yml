@@ -76,6 +76,7 @@ jobs:
         working-directory: backend
         env:
           NODE_ENV: test
+          TESTING: 'true'
         run: |
           npx prisma db push
           npm run seed
@@ -84,6 +85,7 @@ jobs:
         working-directory: backend
         env:
           NODE_ENV: test
+          TESTING: 'true'
           REDIS_URL: redis://127.0.0.1:6379
         run: |
           set +e

@@ -8,6 +8,9 @@ function hashDoc(val: string): string {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production' || process.env.TESTING !== 'true') {
+    throw new Error('Demo seeding requires an isolated non-production database with TESTING=true');
+  }
   console.log('Seeding PartShift database...');
 
   const blr = await prisma.city.upsert({

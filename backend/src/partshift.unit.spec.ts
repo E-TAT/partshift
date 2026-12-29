@@ -26,6 +26,24 @@ describe('PartShift Unit Tests (PS-01, PS-02, PS-03, PS-05, PS-19)', () => {
     jest.restoreAllMocks();
   });
 
+  it('rejects mismatched Razorpay keys and missing test credentials', () => {
+    const adapters = new AdaptersService({} as any);
+    process.env.RAZORPAY_MODE = 'test';
+    process.env.RAZORPAY_KEY_ID = 'rzp_live_example';
+    process.env.RAZORPAY_KEY_SECRET = 'mock';
+    expect(() => adapters.isLiveGateway()).toThrow(ServiceUnavailableException);
+    delete process.env.RAZORPAY_KEY_ID;
+    delete process.env.RAZORPAY_KEY_SECRET;
+    expect(() => adapters.isLiveGateway()).toThrow(ServiceUnavailableException);
+  });
+
+  it('blocks sandbox OTP for ordinary users in the college configuration', async () => {
+    process.env.NODE_ENV = 'development';
+    process.env.TESTING = 'false';
+    process.env.OTP_MODE = 'sandbox';
+    await expect(new AdaptersService({} as any).sendOtp('+919777700001', '654321'))
+      .rejects.toThrow(ServiceUnavailableException);
+  });
   describe('PS-01 AdaptersService.sendOtp production/live isolation', () => {
     it('throws 503 OTP_PROVIDER_UNAVAILABLE when NODE_ENV=production without live OTP creds and never returns devOtp', async () => {
       process.env.NODE_ENV = 'production';
@@ -350,6 +368,7 @@ describe('PartShift Unit Tests (PS-01, PS-02, PS-03, PS-05, PS-19)', () => {
         otpCode: {
           findFirst: jest.fn(async () => ({
             id: 'otp_1',
+            role: 'WORKER',
             phone,
             code: digest,
             attempts: 0,
@@ -370,9 +389,13 @@ describe('PartShift Unit Tests (PS-01, PS-02, PS-03, PS-05, PS-19)', () => {
         },
       };
 
-      await expect(verifyAndConsumeOtp(mockPrisma, phone, '000000', false)).rejects.toThrow();
+      for (const purpose of [null, 'ADMIN', 'BUSINESS']) {
+        await expect(verifyAndConsumeOtp(mockPrisma, phone, otp, false, purpose)).rejects.toThrow();
+      }
+      expect(mockPrisma.otpCode.updateMany).not.toHaveBeenCalled();
+      await expect(verifyAndConsumeOtp(mockPrisma, phone, '000000', false, 'WORKER')).rejects.toThrow();
       consumed = false;
-      await expect(verifyAndConsumeOtp(mockPrisma, phone, otp, false)).resolves.toBeUndefined();
+      await expect(verifyAndConsumeOtp(mockPrisma, phone, otp, false, 'WORKER')).resolves.toBeUndefined();
       expect(consumed).toBe(true);
     });
 

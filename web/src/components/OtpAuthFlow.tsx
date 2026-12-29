@@ -159,7 +159,7 @@ export function OtpAuthFlow({
         setOtp('');
       }
       setOtpSent(true);
-      setStatusNote(`Verification code sent via ${res.channel || 'SMS'} to ${res.maskedDestination || maskPhoneDisplay(phone)}.`);
+      setStatusNote(res.channel === 'LOCAL_OWNER' ? 'Enter the code shown in your private backend terminal.' : `Verification code sent via ${res.channel || 'SMS'} to ${res.maskedDestination || maskPhoneDisplay(phone)}.`);
     } catch (err: any) {
       if (err instanceof ApiError) {
         if (err.status === 503 || err.code === 'OTP_PROVIDER_UNAVAILABLE') {
@@ -183,7 +183,7 @@ export function OtpAuthFlow({
     const targetRole = customRole || role;
     const targetOtp = customPhone ? '123456' : otp.trim();
     if (!customPhone && !/^\d{4,6}$/.test(targetOtp)) {
-      setOtpError('Enter the 6-digit numeric OTP sent to your phone.');
+      setOtpError('Enter the 6-digit verification code.');
       return;
     }
     setLoading(true);
@@ -339,7 +339,7 @@ export function OtpAuthFlow({
             <div className="p-3 rounded-xl bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline text-xs flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <MessageSquare className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" aria-hidden="true" />
-                Channel: <strong>{channel}</strong>
+                Channel: <strong>{channel === 'LOCAL_OWNER' ? 'Private terminal' : channel}</strong>
               </span>
               <span className="font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {maskedDestination || maskPhoneDisplay(phone)}
