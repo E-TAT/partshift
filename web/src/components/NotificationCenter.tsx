@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch } from '@/lib/api';
 import { Bell, CheckCheck, Info, ListChecks, X } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandMark';
@@ -38,6 +39,7 @@ export function NotificationCenter({
   const [undoBanner, setUndoBanner] = useState<{ id: string; title: string } | null>(null);
 
   const triggerBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const closeDrawer = useCallback(() => {
@@ -70,19 +72,17 @@ export function NotificationCenter({
 
   useEffect(() => {
     if (!open) return;
-    const t = setTimeout(() => closeBtnRef.current?.focus(), 0);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeDrawer();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const previousOverflow = document.body.style.overflow;
+    dialog.showModal();
+    document.body.style.overflow = 'hidden';
+    closeBtnRef.current?.focus();
     return () => {
-      clearTimeout(t);
-      window.removeEventListener('keydown', onKeyDown);
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
     };
-  }, [open, closeDrawer]);
+  }, [open]);
 
   async function handleMarkRead(id: string) {
     const target = items.find((n) => n.id === id);
@@ -184,25 +184,25 @@ export function NotificationCenter({
         )}
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 flex justify-end"
-          role="dialog"
-          aria-modal="true"
+      {open && createPortal(
+        <dialog
+          ref={dialogRef}
           aria-labelledby="notifications-drawer-title"
+          onCancel={closeDrawer}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeDrawer();
+          }}
+          className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-light-on-background dark:text-dark-on-background backdrop:bg-black/50"
         >
-          <div className="w-full max-w-md h-full bg-light-surface dark:bg-dark-surface border-l border-light-outline dark:border-dark-outline flex flex-col">
-            <div className="p-5 border-b border-light-outline dark:border-dark-outline flex items-center justify-between gap-3">
-              <div className="space-y-1">
-                <BrandLogo variant="symbol" size="sm" />
-                <h2 id="notifications-drawer-title" className="text-base font-bold">
+          <div className="ml-auto flex h-full w-full max-w-md flex-col bg-light-surface dark:bg-dark-surface border-l border-light-outline dark:border-dark-outline shadow-xl">
+            <div className="shrink-0 px-4 py-3 border-b border-light-outline dark:border-dark-outline flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="hidden sm:block"><BrandLogo variant="symbol" size="sm" /></span>
+                <h2 id="notifications-drawer-title" className="text-base font-bold leading-tight">
                   Notification Center
                 </h2>
-                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Where updates appear: In-App + Push + WhatsApp
-                </p>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1.5">
                 {unreadItems.length > 0 && (
                   <button
                     type="button"
@@ -233,142 +233,144 @@ export function NotificationCenter({
               </div>
             </div>
 
-            <div className="p-4 border-b border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-surface-elevated space-y-2">
-              <div className="flex items-start gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <Info className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  Critical shift confirmations, OTP alerts, and payout UTR notices are sent across In-App, Browser/Mobile Push, and WhatsApp. Swipe an unread alert left or tap Mark Read.
-                </span>
+            <div className="min-h-0 flex-1 overflow-y-auto ps-drawer-scroll [overflow-wrap:anywhere]">
+              <div className="p-4 border-b border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-surface-elevated space-y-2">
+                <div className="flex items-start gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <Info className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Swipe left on an unread alert or tap Mark Read.
+                  </span>
+                </div>
+                {permissionState !== 'granted' && (
+                  <button
+                    type="button"
+                    onClick={handleEnableWebPush}
+                    className="w-full min-h-[44px] px-4 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                  >
+                    Enable Browser Push Alerts
+                  </button>
+                )}
               </div>
-              {permissionState !== 'granted' && (
-                <button
-                  type="button"
-                  onClick={handleEnableWebPush}
-                  className="w-full min-h-[44px] px-4 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                >
-                  Enable Browser Push Alerts
-                </button>
-              )}
-            </div>
 
-            <div className={`flex-1 overflow-y-auto ps-drawer-scroll p-4 space-y-3 ${selectedIds.length > 0 ? 'pb-24' : ''}`}>
-              {undoBanner && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="p-3 rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline text-xs flex items-center justify-between gap-2 ps-fade-up motion-reduce:animate-none"
-                >
-                  <span className="truncate">Marked &ldquo;{undoBanner.title}&rdquo; as read.</span>
-                  <button
-                    type="button"
-                    onClick={() => setUndoBanner(null)}
-                    className="min-h-[36px] px-2.5 text-light-primary dark:text-dark-primary font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
+              <div className="p-4 space-y-3">
+                {undoBanner && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="p-3 rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline text-xs flex items-center justify-between gap-2 ps-fade-up motion-reduce:animate-none"
                   >
-                    Dismiss
-                  </button>
-                </div>
-              )}
+                    <span className="truncate">Marked &ldquo;{undoBanner.title}&rdquo; as read.</span>
+                    <button
+                      type="button"
+                      onClick={() => setUndoBanner(null)}
+                      className="min-h-[36px] px-2.5 text-light-primary dark:text-dark-primary font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
 
-              <SelectionStackSummary
-                count={selectedIds.length}
-                previewTitles={selectedTitles}
-                onClear={() => setSelectedIds([])}
-              />
-
-              {/* 03 · Skeleton transition preserving existing alerts during background refresh */}
-              {loading && items.length === 0 && <ShiftCardSkeleton count={3} />}
-              {error && (
-                <div role="alert" className="p-3 rounded-xl bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container text-xs flex items-center justify-between gap-2">
-                  <span>{error}</span>
-                  <button
-                    type="button"
-                    onClick={loadNotifications}
-                    className="min-h-[44px] px-2 underline font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
-                  >
-                    Retry
-                  </button>
-                </div>
-              )}
-              {!loading && !error && items.length === 0 && (
-                <EmptyStatePanel
-                  kind="cleared"
-                  title="No notifications yet"
-                  description="You're caught up. Shift invites, KYC review updates, and UPI payout UTR notices will appear here."
-                  actionLabel="Refresh Alerts"
-                  onAction={loadNotifications}
+                <SelectionStackSummary
+                  count={selectedIds.length}
+                  previewTitles={selectedTitles}
+                  onClear={() => setSelectedIds([])}
                 />
-              )}
 
-              {items.map((item) => {
-                const isSelected = selectedIds.includes(item.id);
-                const rowContent = (
-                  <article
-                    className={`p-3.5 rounded-xl border transition-colors ${
-                      item.readAt
-                        ? 'bg-light-background dark:bg-dark-background border-light-outline dark:border-dark-outline opacity-80'
-                        : isSelected
-                          ? 'bg-light-primary-container/25 dark:bg-dark-primary-container/25 border-light-primary dark:border-dark-primary'
-                          : 'bg-light-surface dark:bg-dark-surface border-light-primary/40 dark:border-dark-primary/40'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2.5">
-                      {!item.readAt && (
-                        <label className="pt-0.5 inline-flex items-center min-h-[24px] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => {
-                              setSelectionMode(true);
-                              toggleSelect(item.id);
-                            }}
-                            aria-label={`Select notification ${item.title}`}
-                            className="w-4 h-4 accent-[#16804D] rounded"
-                          />
-                        </label>
-                      )}
-                      <div className="space-y-1 flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-xs font-bold">{item.title}</h3>
-                          {item.channel && (
-                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated font-medium">
-                              {item.channel}
-                            </span>
-                          )}
+                {/* 03 · Skeleton transition preserving existing alerts during background refresh */}
+                {loading && items.length === 0 && <ShiftCardSkeleton count={3} />}
+                {error && (
+                  <div role="alert" className="p-3 rounded-xl bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container text-xs flex items-center justify-between gap-2">
+                    <span>{error}</span>
+                    <button
+                      type="button"
+                      onClick={loadNotifications}
+                      className="min-h-[44px] px-2 underline font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                {!loading && !error && items.length === 0 && (
+                  <EmptyStatePanel
+                    kind="cleared"
+                    title="No notifications yet"
+                    description="You're caught up. Shift invites, KYC review updates, and UPI payout UTR notices will appear here."
+                    actionLabel="Refresh Alerts"
+                    onAction={loadNotifications}
+                  />
+                )}
+
+                {items.map((item) => {
+                  const isSelected = selectedIds.includes(item.id);
+                  const rowContent = (
+                    <article
+                      className={`p-3.5 rounded-xl border transition-colors ${
+                        item.readAt
+                          ? 'bg-light-background dark:bg-dark-background border-light-outline dark:border-dark-outline opacity-80'
+                          : isSelected
+                            ? 'bg-light-primary-container/25 dark:bg-dark-primary-container/25 border-light-primary dark:border-dark-primary'
+                            : 'bg-light-surface dark:bg-dark-surface border-light-primary/40 dark:border-dark-primary/40'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        {!item.readAt && (
+                          <label className="pt-0.5 inline-flex items-center min-h-[24px] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => {
+                                setSelectionMode(true);
+                                toggleSelect(item.id);
+                              }}
+                              aria-label={`Select notification ${item.title}`}
+                              className="w-4 h-4 accent-[#16804D] rounded"
+                            />
+                          </label>
+                        )}
+                        <div className="space-y-1 flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-xs font-bold">{item.title}</h3>
+                            {item.channel && (
+                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated font-medium">
+                                {item.channel}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
+                            {item.body}
+                          </p>
+                          <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {new Date(item.createdAt).toLocaleString()}
+                          </p>
                         </div>
-                        <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
-                          {item.body}
-                        </p>
-                        <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          {new Date(item.createdAt).toLocaleString()}
-                        </p>
+                        {!item.readAt && (
+                          <button
+                            type="button"
+                            onClick={() => handleMarkRead(item.id)}
+                            aria-label={`Mark ${item.title} as read`}
+                            className="min-h-[44px] min-w-[44px] px-2.5 rounded-full border border-light-outline dark:border-dark-outline text-[11px] font-semibold inline-flex items-center justify-center gap-1 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                          >
+                            <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Mark Read</span>
+                          </button>
+                        )}
                       </div>
-                      {!item.readAt && (
-                        <button
-                          type="button"
-                          onClick={() => handleMarkRead(item.id)}
-                          aria-label={`Mark ${item.title} as read`}
-                          className="min-h-[44px] min-w-[44px] px-2.5 rounded-full border border-light-outline dark:border-dark-outline text-[11px] font-semibold inline-flex items-center justify-center gap-1 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                        >
-                          <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Mark Read</span>
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                );
+                    </article>
+                  );
 
-                return item.readAt ? (
-                  <div key={item.id}>{rowContent}</div>
-                ) : (
-                  <SwipeActionRow
-                    key={item.id}
-                    actionLabel="Mark Read"
-                    onAction={() => handleMarkRead(item.id)}
-                  >
-                    {rowContent}
-                  </SwipeActionRow>
-                );
-              })}
+                  return item.readAt ? (
+                    <div key={item.id}>{rowContent}</div>
+                  ) : (
+                    <SwipeActionRow
+                      key={item.id}
+                      actionLabel="Mark Read"
+                      onAction={() => handleMarkRead(item.id)}
+                    >
+                      {rowContent}
+                    </SwipeActionRow>
+                  );
+                })}
+              </div>
             </div>
 
             <FloatingToolbar
@@ -380,7 +382,8 @@ export function NotificationCenter({
               busy={batchBusy}
             />
           </div>
-        </div>
+        </dialog>,
+        document.body,
       )}
     </>
   );

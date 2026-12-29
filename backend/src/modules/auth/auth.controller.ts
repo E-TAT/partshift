@@ -77,6 +77,15 @@ function clearAuthCookies(res: Response) {
   res.clearCookie('ps_refresh', base);
 }
 
+// Only the loopback demo launcher creates this disposable database.
+function localDemoPhone(phone: string, role?: string): string | undefined {
+  if (process.env.NODE_ENV !== 'development' || process.env.PARTSHIFT_DEMO !== 'local' ||
+      process.env.OTP_MODE !== 'sandbox' || process.env.TESTING !== 'false' ||
+      !process.env.PARTSHIFT_COLLEGE_DB?.endsWith('/demo.db')) return;
+  const number = role === 'WORKER' ? '1234567890' : role === 'BUSINESS' ? '1234567891' : undefined;
+  if (number && [number, '91' + number, '+91' + number].includes(phone)) return '+91' + number;
+}
+
 function isAdminProvisionedPhone(phone: string): boolean {
   const raw = (process.env.ADMIN_PROVISIONED_PHONES || '')
     .split(',')
@@ -126,7 +135,9 @@ export class AuthController {
   @Post('otp/send')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async sendOtp(@Body() body: { phone: string; role?: 'WORKER' | 'BUSINESS' | 'ADMIN' }) {
-    const phone = sanitizePhone(body?.phone);
+    const input = sanitizePhone(body?.phone);
+    const demoPhone = localDemoPhone(input, body.role);
+    const phone = demoPhone ?? input;
 
     const account = await this.assertRoleAndAdminEligibility(phone, body.role);
 
@@ -157,7 +168,8 @@ export class AuthController {
     const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
     const testingEnabled = isTestingEnabled();
     const useFixedSandboxOtp = !isLiveOtp && testingEnabled;
-    const otp = useFixedSandboxOtp
+    const demoLogin = Boolean(demoPhone && account && account.role === body.role);
+    const otp = demoLogin || useFixedSandboxOtp
       ? '123456'
       : String(randomInt(100000, 1000000));
     const maxAttempts = Math.max(1, Number(process.env.OTP_MAX_ATTEMPTS ?? 5));
@@ -166,8 +178,8 @@ export class AuthController {
       process.env.OTP_MODE === 'sandbox' && !testingEnabled &&
       body.role === 'ADMIN' && isAdminProvisionedPhone(phone) &&
       phone === process.env.LOCAL_OWNER_PHONE && process.stdout.isTTY;
-    const dispatch = localOwner
-      ? { channel: 'LOCAL_OWNER', devOtp: undefined }
+    const dispatch = localOwner || demoLogin
+      ? { channel: demoLogin ? 'LOCAL_DEMO' : 'LOCAL_OWNER', devOtp: undefined }
       : await this.adapters.sendOtp(phone, otp);
 
     await this.prisma.otpCode.updateMany({
@@ -339,7 +351,8 @@ export class AuthController {
     if (!body?.phone || !body?.otp) {
       throw new BadRequestException('phone and otp are required');
     }
-    const phone = sanitizePhone(body.phone);
+    const input = sanitizePhone(body.phone);
+    const phone = localDemoPhone(input, body.role) ?? input;
     const otp = sanitizeText(body.otp, 'otp', { required: true, minLength: 4, maxLength: 10 });
 
     const user = await this.assertRoleAndAdminEligibility(phone, body.role);

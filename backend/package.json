@@ -7,6 +7,7 @@
     "build": "nest build",
     "start": "node dist/src/main",
     "start:college": "node scripts/college.cjs",
+    "start:demo": "node scripts/college.cjs --demo",
     "start:dev": "nest start --watch",
     "prisma:generate": "prisma generate",
     "prisma:generate:postgres": "prisma generate --schema=prisma/schema.postgres.prisma",
