@@ -46,7 +46,7 @@ export class WorkersController {
         user: { select: { id: true, phone: true, role: true, status: true } },
         applications: {
           include: {
-            shift: { include: { venue: true, business: { select: { companyName: true, avgRating: true, kycStatus: true } } } },
+            shift: { include: { venue: true, business: { select: { id: true, companyName: true, avgRating: true, kycStatus: true } } } },
             attendance: true,
           },
           orderBy: { appliedAt: 'desc' },

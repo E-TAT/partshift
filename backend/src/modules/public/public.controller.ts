@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   BadRequestException,
   Body,
@@ -38,7 +39,7 @@ export class PublicController {
 
   @Get('marketplace-summary')
   async getMarketplaceSummary() {
-    const [cities, openShifts] = await Promise.all([
+    const [cities, candidates] = await Promise.all([
       this.prisma.city.findMany({
         where: { isActive: true },
         select: { id: true, name: true, state: true },
@@ -47,6 +48,8 @@ export class PublicController {
       this.prisma.shift.findMany({
         where: {
           status: 'OPEN',
+          startAt: { gt: new Date() },
+          OR: [{ cityId: null }, { city: { isActive: true } }],
           moderationStatus: 'APPROVED',
           business: { kycStatus: 'VERIFIED' },
         },
@@ -59,6 +62,7 @@ export class PublicController {
       }),
     ]);
 
+    const openShifts = candidates.filter(s => s.filledHeadcount < s.requiredHeadcount);
     const openPositionsCount = openShifts.reduce(
       (sum, s) => sum + Math.max(0, s.requiredHeadcount - s.filledHeadcount),
       0,
@@ -163,7 +167,7 @@ export class PublicController {
     const useFixedSandboxOtp = !isLiveOtp && testingEnabled;
     const otp = useFixedSandboxOtp
       ? '123456'
-      : String(Math.floor(100000 + Math.random() * 900000));
+      : String(randomInt(100000, 1000000));
     const maxAttempts = Math.max(1, Number(process.env.OTP_MAX_ATTEMPTS ?? 5));
 
     const dispatch = await this.adapters.sendOtp(phone, otp);
@@ -213,7 +217,7 @@ export class PublicController {
     const isLiveOtp = isProd || process.env.OTP_MODE === 'live';
     const allowFixedBypass = isTestingEnabled() && !isLiveOtp && otp === '123456';
 
-    await verifyAndConsumeOtp(this.prisma, phone, otp, allowFixedBypass);
+    await verifyAndConsumeOtp(this.prisma, phone, otp, allowFixedBypass, null);
 
     return this.accountDeletion.requestDeletion({
       phone,

@@ -122,6 +122,7 @@ export default function SupportPage() {
                 </a>
               </span>
             </div>
+            <div className="flex flex-wrap gap-x-4 font-semibold underline"><a className="inline-flex items-center min-h-[44px]" href="tel:+919400068436">+91 94000 68436</a><a className="inline-flex items-center min-h-[44px]" href="https://wa.me/919400068436">WhatsApp PartShift</a></div>
             <Link href="/delete-account" className="min-h-[44px] inline-flex items-center font-semibold underline text-light-primary dark:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded">
               Account Deletion Form
             </Link>

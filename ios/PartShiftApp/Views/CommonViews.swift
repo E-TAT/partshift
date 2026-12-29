@@ -6,6 +6,10 @@ struct SupportLinksView: View {
     private var webBase: String { ApiClient.webBaseURL }
 
     var body: some View {
+        VStack(spacing: 0) {
+        if let chat = URL(string: "https://wa.me/919400068436") {
+            Link("WhatsApp +91 94000 68436", destination: chat).font(PartShiftFont.labelSmall).frame(minHeight: 44)
+        }
         HStack(spacing: 12) {
             if let supportUrl = URL(string: "\(webBase)/support") {
                 Button("Support") { openURL(supportUrl) }
@@ -27,6 +31,7 @@ struct SupportLinksView: View {
                     .frame(minHeight: 44)
                     .accessibilityLabel("Open Terms of Service")
             }
+        }
         }
         .frame(maxWidth: .infinity)
     }

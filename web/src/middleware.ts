@@ -31,8 +31,7 @@ export function middleware(request: NextRequest) {
 
   if (
     pathname.startsWith('/test-area') &&
-    process.env.NODE_ENV === 'production' &&
-    process.env.NEXT_PUBLIC_DEMO_MODE !== 'true'
+    (process.env.NODE_ENV === 'production' || process.env.NEXT_PUBLIC_DEMO_MODE !== 'true')
   ) {
     return new NextResponse('Not Found', { status: 404 });
   }

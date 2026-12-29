@@ -179,6 +179,14 @@ describe('PartShift End-to-End Lifecycle', () => {
     appId = applyRes.body.id;
     expect(applyRes.body.status).toBe('CONFIRMED');
 
+    const profile = await request(app.getHttpServer())
+      .get('/api/v1/workers/me')
+      .set('Authorization', 'Bearer ' + workerToken)
+      .expect(200);
+    const selected = profile.body.applications.find((item: { id: string }) => item.id === appId);
+    expect(selected.status).toBe('CONFIRMED');
+    expect(selected.shift.business.id).toEqual(expect.any(String));
+
     // Fetch dynamic manager OTP
     const tokenRes = await request(app.getHttpServer())
       .get(`/api/v1/attendance/shifts/${shiftId}/token`)

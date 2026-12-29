@@ -136,7 +136,8 @@ async function bootstrap() {
   app.enableShutdownHooks();
   app.setGlobalPrefix('api/v1');
   const port = process.env.PORT || 4000;
-  await app.listen(port);
+  if (process.env.PARTSHIFT_COLLEGE_DB) await app.listen(port, '127.0.0.1');
+  else await app.listen(port);
   console.log(`PartShift Unified Backend listening on http://localhost:${port}/api/v1`);
 }
 bootstrap();

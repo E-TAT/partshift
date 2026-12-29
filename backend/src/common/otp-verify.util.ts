@@ -74,6 +74,7 @@ export async function verifyAndConsumeOtp(
   phone: string,
   otp: string,
   allowFixedBypass: boolean,
+  expectedRole: string | null,
 ): Promise<void> {
   await withPhoneOtpLock(phone, async () => {
     const latestOtp = await prisma.otpCode.findFirst({
@@ -85,7 +86,7 @@ export async function verifyAndConsumeOtp(
     });
 
     if (!allowFixedBypass) {
-      if (!latestOtp) {
+      if (!latestOtp || latestOtp.role !== expectedRole) {
         throw new BadRequestException('Invalid or expired OTP');
       }
 

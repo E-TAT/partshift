@@ -30,7 +30,7 @@ fun AuthScreen(
 ) {
     val scope = rememberCoroutineScope()
     var role by remember { mutableStateOf("WORKER") }
-    var phone by remember { mutableStateOf(if (BuildConfig.DEBUG) "+919777700001" else "+91") }
+    var phone by remember { mutableStateOf("+91") }
     var otp by remember { mutableStateOf("") }
     var otpSent by remember { mutableStateOf(false) }
     var otpChannel by remember { mutableStateOf("WhatsApp / SMS") }
@@ -170,7 +170,6 @@ fun AuthScreen(
                     enabled = !otpSent,
                     onClick = {
                         role = "WORKER"
-                        if (BuildConfig.DEBUG) phone = "+919777700001"
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     label = { Text("Worker Mode") },
@@ -180,7 +179,6 @@ fun AuthScreen(
                     enabled = !otpSent,
                     onClick = {
                         role = "BUSINESS"
-                        if (BuildConfig.DEBUG) phone = "+919888800001"
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     label = { Text("Business Manager") },
@@ -240,34 +238,6 @@ fun AuthScreen(
                             Text(if (isSending) "Sending OTP..." else "Send Verification OTP")
                         }
 
-                        if (BuildConfig.DEBUG) {
-                            HorizontalDivider()
-                            Text(
-                                "Debug Sandbox Shortcuts (hidden in release builds)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        role = "WORKER"
-                                        phone = "+919777700001"
-                                        otp = "123456"
-                                        scope.launch { triggerVerifyOtp() }
-                                    },
-                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                ) { Text("Demo Worker") }
-                                OutlinedButton(
-                                    onClick = {
-                                        role = "BUSINESS"
-                                        phone = "+919888800001"
-                                        otp = "123456"
-                                        scope.launch { triggerVerifyOtp() }
-                                    },
-                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                ) { Text("Demo Manager") }
-                            }
-                        }
                     } else {
                         Text(
                             "Enter OTP sent via $otpChannel to $maskedDestination",

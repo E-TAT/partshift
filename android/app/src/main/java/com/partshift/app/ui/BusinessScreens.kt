@@ -105,7 +105,7 @@ fun BusinessPortal(
     var headcountInput by remember { mutableStateOf("2") }
     var payTypeInput by remember { mutableStateOf("HOURLY") }
     var payRateInput by remember { mutableStateOf("220") }
-    var instantBookInput by remember { mutableStateOf(true) }
+    var instantBookInput by remember { mutableStateOf(false) }
     var postBusy by remember { mutableStateOf(false) }
     var postResultBanner by remember { mutableStateOf<String?>(null) }
     var pendingShiftReview by remember { mutableStateOf<CreateShiftReq?>(null) }
@@ -299,7 +299,9 @@ fun BusinessPortal(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Settlement Checkout")
                     if (allowSandbox) {
-                        AssistChip(onClick = {}, label = { Text("Sandbox Test Mode") })
+                        Text("Local simulation")
+                    } else if (orderRes.order.keyId?.startsWith("rzp_test_") == true) {
+                        Text("Razorpay Test Mode")
                     }
                 }
             },
@@ -427,7 +429,7 @@ fun BusinessPortal(
                         when {
                             checkoutBusy -> "Verifying..."
                             allowSandbox -> "Confirm Sandbox Payment"
-                            else -> "Verify Live Payment"
+                            else -> "Verify Razorpay Payment"
                         },
                     )
                 }

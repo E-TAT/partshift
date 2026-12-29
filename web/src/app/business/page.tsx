@@ -181,7 +181,7 @@ function BusinessDashboardContent() {
   const [headcount, setHeadcount] = useState(4);
   const [payType, setPayType] = useState<'HOURLY' | 'FIXED'>('HOURLY');
   const [payRate, setPayRate] = useState(210);
-  const [instantBook, setInstantBook] = useState(true);
+  const [instantBook, setInstantBook] = useState(false);
   const [isSurge, setIsSurge] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [reviewStep, setReviewStep] = useState(false);
@@ -1551,6 +1551,7 @@ function BusinessDashboardContent() {
                     <div className="space-y-3 text-xs">
                       <div className="p-4 rounded-xl bg-light-background dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline space-y-2">
                         <div className="font-bold text-sm">{title}</div>
+                        <div>Booking: <strong>{instantBook ? "Instant Book" : "Employer selects applicants"}</strong></div>
                         <div>
                           Venue:{' '}
                           <strong>{business?.venues?.find((v: any) => v.id === venueId)?.name || 'Selected Venue'}</strong>
@@ -2412,7 +2413,7 @@ function BusinessDashboardContent() {
           >
             <div>
               <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container">
-                Razorpay Route · {checkoutModal.order?.mode === 'live' ? 'Live Gateway' : 'Sandbox Test Mode'}
+                Razorpay Route · {checkoutModal.order?.mode === 'live' ? (checkoutModal.order?.keyId?.startsWith('rzp_test_') ? 'Razorpay Test Mode' : 'Live Gateway') : 'Local simulation'}
               </span>
               <h2 id="checkout-modal-title" className="text-lg font-bold tracking-[-0.015em] mt-2">
                 Confirm Split Settlement Checkout

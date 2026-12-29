@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   BadRequestException,
   Body,
@@ -96,6 +97,9 @@ export class AuthController {
     phone: string,
     requestedRole?: 'WORKER' | 'BUSINESS' | 'ADMIN',
   ) {
+    if (requestedRole !== undefined && !['WORKER', 'BUSINESS', 'ADMIN'].includes(requestedRole)) {
+      throw new BadRequestException('Invalid account role');
+    }
     const existingUser = await this.prisma.user.findUnique({
       where: { phone },
       include: { workerProfile: true, businessProfile: true },
@@ -124,7 +128,7 @@ export class AuthController {
   async sendOtp(@Body() body: { phone: string; role?: 'WORKER' | 'BUSINESS' | 'ADMIN' }) {
     const phone = sanitizePhone(body?.phone);
 
-    await this.assertRoleAndAdminEligibility(phone, body.role);
+    const account = await this.assertRoleAndAdminEligibility(phone, body.role);
 
     const cooldownSec = Math.max(0, Number(process.env.OTP_RESEND_COOLDOWN_SEC ?? 30));
     if (cooldownSec > 0) {
@@ -155,10 +159,16 @@ export class AuthController {
     const useFixedSandboxOtp = !isLiveOtp && testingEnabled;
     const otp = useFixedSandboxOtp
       ? '123456'
-      : String(Math.floor(100000 + Math.random() * 900000));
+      : String(randomInt(100000, 1000000));
     const maxAttempts = Math.max(1, Number(process.env.OTP_MAX_ATTEMPTS ?? 5));
 
-    const dispatch = await this.adapters.sendOtp(phone, otp);
+    const localOwner = process.env.NODE_ENV === 'development' &&
+      process.env.OTP_MODE === 'sandbox' && !testingEnabled &&
+      body.role === 'ADMIN' && isAdminProvisionedPhone(phone) &&
+      phone === process.env.LOCAL_OWNER_PHONE && process.stdout.isTTY;
+    const dispatch = localOwner
+      ? { channel: 'LOCAL_OWNER', devOtp: undefined }
+      : await this.adapters.sendOtp(phone, otp);
 
     await this.prisma.otpCode.updateMany({
       where: { phone, consumed: false },
@@ -169,7 +179,7 @@ export class AuthController {
       data: {
         phone,
         code: hashOtpCode(phone, otp),
-        role: body.role || null,
+        role: body.role || account?.role || 'WORKER',
         channel: dispatch.channel,
         attempts: 0,
         maxAttempts,
@@ -177,6 +187,7 @@ export class AuthController {
       },
     });
 
+    if (localOwner) process.stdout.write('Private local admin code: ' + otp + '\n');
     return {
       ok: true,
       phone,
@@ -338,9 +349,8 @@ export class AuthController {
     const testingEnabled = isTestingEnabled();
     const allowFixedBypass = testingEnabled && !isLiveOtp && otp === '123456';
 
-    await verifyAndConsumeOtp(this.prisma, phone, otp, allowFixedBypass);
-
     const role = body.role || (user?.role as 'WORKER' | 'BUSINESS' | 'ADMIN') || 'WORKER';
+    await verifyAndConsumeOtp(this.prisma, phone, otp, allowFixedBypass, role);
     return this.issueUserSession(user, role, phone, body, req, res);
   }
 

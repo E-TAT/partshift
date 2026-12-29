@@ -56,7 +56,7 @@ struct BusinessManagerView: View {
     @State private var headcountInput = "2"
     @State private var payTypeInput = "HOURLY"
     @State private var payRateInput = "220"
-    @State private var instantBookInput = true
+    @State private var instantBookInput = false
     @State private var postBusy = false
     @State private var postBanner: String?
     @State private var pendingDraft: ShiftPublishDraft?
@@ -1011,7 +1011,7 @@ struct CheckoutSheetView: View {
             Form {
                 if allowSandbox {
                     Section {
-                        Text("Sandbox Test Mode")
+                        Text("Local simulation")
                             .font(PartShiftFont.labelLarge)
                             .foregroundStyle(StitchColors.primary)
                     }
@@ -1036,7 +1036,7 @@ struct CheckoutSheetView: View {
                             .frame(minHeight: 44)
                     }
                 } else {
-                    Section("Live Razorpay Checkout") {
+                    Section(orderRes.order.keyId?.hasPrefix("rzp_test_") == true ? "Razorpay Test Mode" : "Razorpay Checkout") {
                         Button("Open Hosted Checkout", action: onOpenHosted)
                             .frame(minHeight: 44)
                         Button(isRefreshingStatus ? "Refreshing Status..." : "Refresh Payment Status", action: onRefreshStatus)
@@ -1044,7 +1044,7 @@ struct CheckoutSheetView: View {
                             .frame(minHeight: 44)
                         TextField("razorpay_payment_id (optional manual verify)", text: $paymentId).frame(minHeight: 44)
                         TextField("razorpay_signature (optional manual verify)", text: $signature).frame(minHeight: 44)
-                        Button(isBusy ? "Verifying..." : "Verify Live Payment", action: onVerifyLive)
+                        Button(isBusy ? "Verifying..." : "Verify Razorpay Payment", action: onVerifyLive)
                             .disabled(isBusy || isRefreshingStatus || paymentId.isEmpty || signature.isEmpty)
                             .frame(minHeight: 44)
                     }
